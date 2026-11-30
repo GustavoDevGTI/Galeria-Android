@@ -712,7 +712,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyThemeColors() {
+    internal fun applyThemeColors() {
         Ui.applySystemBars(this)
         if (::root.isInitialized) root.setBackgroundColor(Ui.bg(this))
         if (::top.isInitialized) top.background = Ui.rounded(Ui.search(this), 22, this, Ui.border(this), 1)

@@ -453,7 +453,8 @@ object MediaStoreRepository {
                             itemUri,
                             cursor.getString(nameIndex),
                             cursor.getString(mimeIndex),
-                            cursor.getLong(dateIndex),
+                            // A date fixed with "Corrigir data da foto" replaces the arrival date.
+                            MediaDateOverrides.dateOf(context, itemUri.toString(), cursor.getLong(dateIndex)),
                             cursor.getLong(sizeIndex),
                             relativePath,
                             albumKey,

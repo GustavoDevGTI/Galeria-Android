@@ -78,6 +78,16 @@ internal object MediaSplitRules {
         return Area((frameWidth - width) / 2, (frameHeight - height) / 2, width, height)
     }
 
+    /** Progress of the whole separation while step [index] of [count] is [percent] done. */
+    fun overallProgress(index: Int, count: Int, percent: Int): Int {
+        if (count <= 0) return 100
+        val step = index.coerceIn(0, count - 1)
+        return ((step * 100 + percent.coerceIn(0, 100)) / count).coerceIn(0, 100)
+    }
+
+    /** Progress of a queue of [total] joined videos while video [index] is [percent] separated. */
+    fun queueProgress(index: Int, total: Int, percent: Int): Int = overallProgress(index, total, percent)
+
     /** The name of a photo written again from a frame: the original name, as a JPEG. */
     fun frameName(original: String): String {
         val base = original.substringBeforeLast('.', original).ifBlank { "foto" }

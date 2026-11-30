@@ -60,7 +60,11 @@ internal fun MainActivity.mainBrowseActions(): List<BrowseAction> {
             })
         },
         BrowseAction("theme", R.drawable.ic_palette, getString(R.string.action_theme)) {
-            startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN_THEME, true))
+            // Chosen right here: the screen follows the colour while the wheel turns.
+            ThemeColorDialog.show(this) {
+                applyThemeColors()
+                refreshBrowseBar()
+            }
         }
     )
 }

@@ -805,8 +805,6 @@
     <string name="settings_join_in_background">Merge in the background</string>
     <string name="settings_join_in_background_hint">Keeps merging media after you leave the editor.</string>
     <string name="action_separate">Separate</string>
-    <string name="separate_title">Separate this video?</string>
-    <string name="separate_message">The merged video goes to the trash.</string>
     <string name="separated">Media separated</string>
     <string name="separate_cancelled">Separation cancelled</string>
     <string name="settings_clock_photos">Clock on photos too</string>
@@ -835,4 +833,21 @@
     <string name="timeline_range_start">Start section here</string>
     <string name="timeline_range_end">End section here</string>
     <string name="timeline_range_reset">Play entire video</string>
+    <string name="action_rotate">Rotate</string>
+    <string name="action_properties">Properties</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_create_shortcut">Create shortcut</string>
+    <string name="action_fix_date">Fix photo date</string>
+    <string name="separate_running">Separating media</string>
+    <string name="separate_failed">Could not separate the media</string>
+    <string name="separate_progress">%1$d%%</string>
+    <string name="separate_none">Select a merged video to separate</string>
+    <string name="selection_single_only">Select only one media for this option</string>
+    <string name="selection_copied">Media copied: %1$d</string>
+    <string name="selection_rotated">Photos rotated: %1$d</string>
+    <string name="selection_hidden">Media hidden: %1$d</string>
+    <string name="selection_properties_summary">%1$d items\nPhotos: %2$d · Videos: %3$d\nTotal size: %4$s</string>
+    <string name="shortcut_failed">This home screen does not accept shortcuts</string>
+    <string name="fix_date_none">No other date found in these files</string>
+    <string name="fix_date_done">Dates fixed: %1$d</string>
 </resources>

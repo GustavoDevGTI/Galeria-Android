@@ -140,6 +140,7 @@ class DetailActivity : ComponentActivity() {
     private lateinit var motionPhotoButton: ImageButton
     private lateinit var motionPhotoOverlay: FrameLayout
     private lateinit var imageInformationButton: ImageButton
+    private lateinit var separateButton: ImageButton
     private val motionPhotoController by lazy {
         ViewerMotionPhotoController(
             detector = object : ViewerMotionPhotoController.Detector {
@@ -306,7 +307,8 @@ class DetailActivity : ComponentActivity() {
     internal val imageMetadataCache = HashMap<String, DetailImageMetadata>()
     // Whether each video was joined by the app and can be separated, read once per video.
     internal val separableCache = HashMap<String, Boolean>()
-    internal var pendingSplitUri: Uri? = null
+    /** "Separar" in the background, with only a progress bar on screen. */
+    internal val splitHost by lazy { SplitProgressHost(this, REQ_SPLIT_RESTORE, REQ_SPLIT_TRASH, ::onSeparated) }
     private val gestureTouchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop.toFloat() }
     @Volatile private var preloadGeneration = 0
 
@@ -816,6 +818,12 @@ class DetailActivity : ComponentActivity() {
             visibility = View.GONE
             setOnClickListener { recognizeCurrentImageText(currentItem()) }
         }
+        separateButton = actionButton(R.drawable.ic_unjoin).apply {
+            tag = SEPARATE_BUTTON_TAG
+            contentDescription = getString(R.string.action_separate)
+            visibility = View.GONE
+            setOnClickListener { SecurityGate.requireFileOperation(this@DetailActivity) { separateCurrent() } }
+        }
         imageInformationButton = actionButton(R.drawable.ic_information).apply {
             tag = "viewer_information"
             contentDescription = getString(R.string.action_information)
@@ -829,6 +837,7 @@ class DetailActivity : ComponentActivity() {
         actionsBar.addView(soundButton, actionParams())
         actionsBar.addView(imageInformationButton, actionParams())
         actionsBar.addView(cinemaButton, actionParams())
+        actionsBar.addView(separateButton, actionParams())
         actionsBar.addView(share, actionParams())
         actionsBar.addView(restore, actionParams())
         actionsBar.addView(trash, actionParams())
@@ -960,7 +969,7 @@ class DetailActivity : ComponentActivity() {
                 ViewerMenuRules.SHOW_ON_MAP -> openCurrentImageOnMap()
                 ViewerMenuRules.PRESENTATION -> startImagePresentation()
                 ViewerMenuRules.RECOGNIZE_TEXT -> recognizeCurrentImageText(item)
-                ViewerMenuRules.SEPARATE -> SecurityGate.requireFileOperation(this) { confirmSeparateCurrent() }
+                ViewerMenuRules.SEPARATE -> SecurityGate.requireFileOperation(this) { separateCurrent() }
             }
         }
     }
@@ -1014,6 +1023,25 @@ class DetailActivity : ComponentActivity() {
         textRecognitionButton.visibility = photoVisibility
         imageInformationButton.visibility = photoVisibility
         textRecognitionController.detect(item?.takeIf { it.isImage() }?.let(::textSource))
+        updateSeparateButton(item)
+    }
+
+    /** "Separar" sits in the bar of a video joined by the app, so the user does not have to look for it. */
+    private fun updateSeparateButton(item: MediaItem?) {
+        separateButton.visibility = View.GONE
+        if (item == null || !item.isVideo() || sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) return
+        val key = item.uri.toString()
+        separableCache[key]?.let { separable ->
+            if (separable) separateButton.visibility = View.VISIBLE
+            return
+        }
+        executor.execute {
+            val separable = runCatching { MediaSplitRules.separable(MediaJoinExporter.readRecord(this, item.uri)) }.getOrDefault(false)
+            runOnUiThread {
+                separableCache[key] = separable
+                if (!isFinishing && !isDestroyed && separable && currentItem().uri == item.uri) separateButton.visibility = View.VISIBLE
+            }
+        }
     }
 
     private fun toggleVideoLoop() {
@@ -1578,6 +1606,7 @@ class DetailActivity : ComponentActivity() {
 
     private fun showVideo(item: MediaItem, page: FrameLayout) {
         scheduleTextDetection(null)
+        updateSeparateButton(item)
         clearMotionPhoto()
         videoControls.visibility = View.VISIBLE
         timelineRow.visibility = View.VISIBLE
@@ -2588,10 +2617,8 @@ class DetailActivity : ComponentActivity() {
             } else {
                 Ui.toast(this, getString(R.string.msg_delete_cancelled))
             }
-        } else if (requestCode == REQ_SPLIT_RESTORE) {
-            onSplitRestoreResult(resultCode == RESULT_OK)
-        } else if (requestCode == REQ_SPLIT_TRASH) {
-            onSplitTrashResult(resultCode == RESULT_OK)
+        } else if (splitHost.onActivityResult(requestCode, resultCode == RESULT_OK)) {
+            Unit
         } else if (requestCode == REQ_RESTORE) {
             pendingDeleteUri = null
             if (resultCode == RESULT_OK) {
@@ -2755,7 +2782,13 @@ class DetailActivity : ComponentActivity() {
         applyViewerSystemBars()
     }
 
+    override fun onStart() {
+        super.onStart()
+        splitHost.attach()
+    }
+
     override fun onStop() {
+        splitHost.detach()
         super.onStop()
         inlineMotionPhoto?.stop(animated = false)
         if (isInPictureInPictureModeCompat()) playbackController.pauseForLifecycle()
@@ -2893,6 +2926,7 @@ class DetailActivity : ComponentActivity() {
         private const val STATE_ORIENTATION_BEFORE_CINEMA = "viewer_orientation_before_cinema"
         private const val STATE_AUTOMATIC_CINEMA = "viewer_automatic_cinema"
         private const val CINEMA_BUTTON_TAG = "viewer_cinema_mode_button"
+        internal const val SEPARATE_BUTTON_TAG = "viewer_separate"
         private const val CINEMA_TRANSITION_TAG = "viewer_cinema_transition_message"
         private const val CINEMA_INDICATOR_HIDE_MS = 650L
         private const val CINEMA_MESSAGE_APPEAR_MS = 150L

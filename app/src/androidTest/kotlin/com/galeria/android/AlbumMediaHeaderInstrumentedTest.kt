@@ -69,7 +69,7 @@ class AlbumMediaHeaderInstrumentedTest {
     }
 
     @Test
-    fun sortAndNewFolderOpenAsRightSidePanels() {
+    fun sortAndNewFolderOpenAsCenteredMenus() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val intent = Intent(context, AlbumMediaActivity::class.java).apply {
             putExtra("album_key", "Pictures/AlbumMenuTest-${System.currentTimeMillis()}/")
@@ -82,7 +82,7 @@ class AlbumMediaHeaderInstrumentedTest {
             waitForView {
                 onView(withText("Nome alfabético")).inRoot(isDialog()).check { view, exception ->
                     if (exception != null) throw exception
-                    assertRightAligned(view)
+                    assertCenteredMenu(view)
                 }
             }
             onView(withText("OK")).inRoot(isDialog()).check(doesNotExist())
@@ -115,7 +115,7 @@ class AlbumMediaHeaderInstrumentedTest {
             waitForView {
                 onView(withHint("Título")).inRoot(isDialog()).check { view, exception ->
                     if (exception != null) throw exception
-                    assertRightAligned(view)
+                    assertCenteredMenu(view)
                 }
             }
         }
@@ -153,21 +153,19 @@ class AlbumMediaHeaderInstrumentedTest {
         }
     }
 
-    private fun assertRightAligned(view: View) {
+    /** Menus come out of their icon and settle in the middle of the screen, never hanging from an edge. */
+    private fun assertCenteredMenu(view: View) {
         val root = view.rootView
         val location = IntArray(2)
         root.getLocationOnScreen(location)
         val screenWidth = view.resources.displayMetrics.widthPixels
         val screenHeight = view.resources.displayMetrics.heightPixels
-        assertTrue("O painel lateral deve começar afastado da borda esquerda.", location[0] > 0)
-        assertTrue("O painel lateral deve ser estreito e vertical.", root.width <= screenWidth * 0.72f)
-        assertTrue("O painel lateral deve nascer abaixo da barra superior.", location[1] >= Ui.dp(view.context, 56))
-        assertTrue("O painel lateral não deve ocupar a tela inteira.", root.height < screenHeight * 0.90f)
+        val leftGap = location[0]
         val rightGap = screenWidth - (location[0] + root.width)
-        assertTrue(
-            "O painel lateral deve ficar junto à borda direita com uma pequena margem.",
-            rightGap in 0..Ui.dp(view.context, 16)
-        )
+        assertTrue("O menu não deve ocupar a largura inteira: $leftGap/$rightGap", leftGap > 0 && rightGap > 0)
+        assertTrue("O menu deve ficar centralizado: esquerda $leftGap, direita $rightGap",
+            kotlin.math.abs(leftGap - rightGap) <= Ui.dp(view.context, 2))
+        assertTrue("O menu não deve ocupar a tela inteira.", root.height < screenHeight * 0.90f)
     }
 
     private fun waitForView(assertion: () -> Unit) {

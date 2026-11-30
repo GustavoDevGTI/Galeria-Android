@@ -113,6 +113,20 @@ class AlbumMediaActivity : ComponentActivity() {
     private var firstResume = true
     internal val completedRemovalUris = hashSetOf<String>()
     internal var pendingDeletePermanent = false
+    /** A rename that waits for Android's permission to change another app's file. */
+    internal var pendingSelectionRename: Pair<MediaItem, String>? = null
+    /** "Separar" in the background, with only a progress bar on screen. */
+    internal val splitHost by lazy {
+        SplitProgressHost(this, REQ_SPLIT_RESTORE, REQ_SPLIT_TRASH) { separated ->
+            val keys = separated.map { it.toString() }
+            completedRemovalUris.addAll(keys.map(MediaIdentityRules::canonicalKey))
+            adapter.removeCompletedItems(keys)
+            MediaStoreRepository.invalidateCache()
+            GalleryCatalogStore.markCatalogDirty(applicationContext)
+            updateEmptyState()
+            loadMedia(true)
+        }
+    }
     private var folderObserver: android.os.FileObserver? = null
     private val createdAtElapsedRealtime = SystemClock.elapsedRealtime()
     private val searchHandler = Handler(Looper.getMainLooper())
@@ -227,6 +241,16 @@ class AlbumMediaActivity : ComponentActivity() {
             adapter.refreshChangedThumbnails()
             loadMedia(true)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::adapter.isInitialized) splitHost.attach()
+    }
+
+    override fun onStop() {
+        splitHost.detach()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -629,7 +653,7 @@ class AlbumMediaActivity : ComponentActivity() {
         grid.postDelayed(gridPoolWarmup, GRID_POOL_WARMUP_STEP_MS)
     }
 
-    private fun applyBrowseTheme() {
+    internal fun applyBrowseTheme() {
         scrollDateOverlay?.restyle()
         val color = Ui.bg(this)
         if (appliedThemeBackground == color || !::browseBar.isInitialized) return
@@ -796,6 +820,8 @@ class AlbumMediaActivity : ComponentActivity() {
         val inputManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         inputManager.hideSoftInputFromWindow(searchInput.windowToken, 0)
     }
+
+    internal fun toggleSelectAllMedia() = toggleSelectAll()
 
     private fun toggleSelectAll() {
         if (adapter.allVisibleSelected()) {
@@ -1285,6 +1311,11 @@ class AlbumMediaActivity : ComponentActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (splitHost.onActivityResult(requestCode, resultCode == RESULT_OK)) return
+        if (requestCode == REQ_RENAME_WRITE) {
+            onSelectionRenameWrite(resultCode == RESULT_OK)
+            return
+        }
         if (requestCode == REQ_DELETE) {
             if (resultCode == RESULT_OK) {
                 MediaStoreRepository.invalidateCache()
@@ -1333,6 +1364,9 @@ class AlbumMediaActivity : ComponentActivity() {
         private const val TAG_ALBUM_SEARCH_TITLE = "album_search_title"
         internal const val REQ_DELETE = 11
         internal const val REQ_RESTORE = 15
+        internal const val REQ_RENAME_WRITE = 16
+        internal const val REQ_SPLIT_RESTORE = 17
+        internal const val REQ_SPLIT_TRASH = 18
         internal const val MAX_GRID_SPACING_DP = 8
         private const val PREF_GRID_COLUMNS = "media_grid_columns"
         private const val INITIAL_MEDIA_DELAY_MS = 60L

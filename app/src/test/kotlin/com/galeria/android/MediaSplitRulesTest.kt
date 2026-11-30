@@ -10,6 +10,21 @@ class MediaSplitRulesTest {
     private val otherVideo = JoinMedia("content://media/external/video/media/2", "video/mp4", "b.mp4", 1080, 1920, 8_000L)
     private val photo = JoinMedia("content://media/external/images/media/3", "image/heic", "c.heic", 3000, 4000)
 
+    @Test fun progressRunsOnceFromZeroToAHundredAcrossStepsAndVideos() {
+        assertEquals(0, MediaSplitRules.overallProgress(0, 4, 0))
+        assertEquals(12, MediaSplitRules.overallProgress(0, 4, 50))
+        assertEquals(50, MediaSplitRules.overallProgress(2, 4, 0))
+        assertEquals(100, MediaSplitRules.overallProgress(3, 4, 100))
+        // Out-of-range values never go back or past the end.
+        assertEquals(100, MediaSplitRules.overallProgress(9, 4, 300))
+        assertEquals(0, MediaSplitRules.overallProgress(-1, 4, -5))
+        assertEquals(100, MediaSplitRules.overallProgress(0, 0, 0))
+        // Two joined videos: the second starts at half.
+        assertEquals(50, MediaSplitRules.queueProgress(1, 2, 0))
+        val steps = (0 until 3).flatMap { index -> listOf(0, 40, 100).map { MediaSplitRules.overallProgress(index, 3, it) } }
+        assertEquals(steps.sorted(), steps)
+    }
+
     @Test fun onlyJoinsOfTwoOrMoreMediaCanBeSeparated() {
         assertFalse(MediaSplitRules.separable(null))
         assertFalse(MediaSplitRules.separable(JoinRecord(5_000L, listOf(JoinClip(video)))))

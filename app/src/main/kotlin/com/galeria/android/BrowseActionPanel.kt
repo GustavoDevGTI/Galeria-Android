@@ -91,12 +91,14 @@ internal class BrowseActionPanel(
         overlay = frame
         backCallback.isEnabled = true
         fillGrid()
-        // Rises a little from the bar that opened it, with the dimmed background fading in as one surface.
+        // Grows out of the "Menu" button that opened it, with the dimmed background fading in as one surface.
         scrim.alpha = 0f
         scrim.animate().alpha(1f).setDuration(ENTER_MS).setInterpolator(Motion.easeOut).start()
+        val origin = bar.viewsById()[GalleryBrowseBar.MENU_ID]?.let { menu ->
+            IntArray(2).also(menu::getLocationOnScreen).let { PointF(it[0] + menu.width / 2f, it[1] + menu.height / 2f) }
+        }
         card.alpha = 0f
-        card.translationY = if (Motion.movementEnabled()) dp(16).toFloat() else 0f
-        card.animate().alpha(1f).translationY(0f).setDuration(ENTER_MS).setInterpolator(Motion.easeOut).start()
+        card.post { if (overlay === frame) Ui.emergeFrom(card, origin?.x, origin?.y) }
     }
 
     /** The "Menu" button opens the panel, or closes it when it is already open. */
@@ -202,7 +204,9 @@ internal class BrowseActionPanel(
             if (action.selected) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setPadding(0, dp(6), 0, 0)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        setOnClickListener {
+        setOnClickListener { view ->
+            // The menu this option opens comes out of its icon.
+            Ui.rememberTrigger(view.findViewWithTag<View>(TILE_ICON_TAG) ?: view)
             dismiss()
             bar.post(action.run)
         }

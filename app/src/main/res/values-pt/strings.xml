@@ -737,8 +737,6 @@
     <string name="settings_join_in_background">Mesclar em segundo plano</string>
     <string name="settings_join_in_background_hint">Continua mesclando as mídias depois de sair do editor.</string>
     <string name="action_separate">Separar</string>
-    <string name="separate_title">Separar este vídeo?</string>
-    <string name="separate_message">O vídeo mesclado vai para a lixeira.</string>
     <string name="separated">Mídias separadas</string>
     <string name="separate_cancelled">Separação cancelada</string>
     <string name="settings_clock_photos">Relógio também nas fotos</string>
@@ -768,4 +766,21 @@
     <string name="timeline_range_start">Iniciar trecho aqui</string>
     <string name="timeline_range_end">Terminar trecho aqui</string>
     <string name="timeline_range_reset">Reproduzir vídeo inteiro</string>
+    <string name="action_rotate">Girar</string>
+    <string name="action_properties">Propriedades</string>
+    <string name="action_rename">Renomear</string>
+    <string name="action_create_shortcut">Criar atalho</string>
+    <string name="action_fix_date">Corrigir data da foto</string>
+    <string name="separate_running">Separando mídias</string>
+    <string name="separate_failed">Não foi possível separar as mídias</string>
+    <string name="separate_progress">%1$d%%</string>
+    <string name="separate_none">Selecione um vídeo mesclado para separar</string>
+    <string name="selection_single_only">Selecione só uma mídia para esta opção</string>
+    <string name="selection_copied">Mídias copiadas: %1$d</string>
+    <string name="selection_rotated">Fotos giradas: %1$d</string>
+    <string name="selection_hidden">Mídias ocultadas: %1$d</string>
+    <string name="selection_properties_summary">%1$d itens\nFotos: %2$d · Vídeos: %3$d\nTamanho total: %4$s</string>
+    <string name="shortcut_failed">Esta tela inicial não aceita atalhos</string>
+    <string name="fix_date_none">Nenhuma outra data encontrada nesses arquivos</string>
+    <string name="fix_date_done">Datas corrigidas: %1$d</string>
 </resources>

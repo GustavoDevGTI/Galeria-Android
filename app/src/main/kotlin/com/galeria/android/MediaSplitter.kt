@@ -50,23 +50,29 @@ internal object MediaSplitter {
         }
     }
 
-    fun split(context: Context, joined: Uri, record: JoinRecord): SplitResult {
+    /** [progress] goes from 0 to 100 across the steps; [cancelled] stops between and inside them. */
+    fun split(context: Context, joined: Uri, record: JoinRecord, progress: (Int) -> Unit = {},
+        cancelled: () -> Boolean = { false }): SplitResult {
         val states = record.clips.map { state(context, Uri.parse(it.media.uri)) }
         val steps = MediaSplitRules.plan(record, states, MediaJoinExporter.keptPhotos(context, joined))
         val written = ArrayList<Uri>()
         val consent = ArrayList<Uri>()
         try {
-            steps.forEach { step ->
+            steps.forEachIndexed { index, step ->
+                if (cancelled()) throw java.util.concurrent.CancellationException()
                 val clip = record.clips[step.clipIndex]
+                val part: (Int) -> Unit = { percent -> progress(MediaSplitRules.overallProgress(index, steps.size, percent)) }
+                part(0)
                 when (step) {
                     is SplitStep.Keep -> Unit
                     is SplitStep.Restore -> if (!restore(context, Uri.parse(step.uri))) consent += Uri.parse(step.uri)
                     is SplitStep.CutOriginal ->
-                        written += MediaJoinExporter.export(context, JoinRequest(listOf(clip), record.photoMs, JoinQuality.NATIVE), {}, { false })
-                    is SplitStep.CutJoined -> written += cutJoined(context, joined, clip, step)
+                        written += MediaJoinExporter.export(context, JoinRequest(listOf(clip), record.photoMs, JoinQuality.NATIVE), part, cancelled)
+                    is SplitStep.CutJoined -> written += cutJoined(context, joined, clip, step, part, cancelled)
                     is SplitStep.PhotoEmbedded -> written += keptPhoto(context, joined, clip, step)
                     is SplitStep.PhotoFrame -> written += frame(context, joined, record, clip, step)
                 }
+                part(100)
             }
         } catch (error: Exception) {
             // Half a separation would leave copies behind: what was written goes away again.
@@ -99,13 +105,14 @@ internal object MediaSplitter {
     }
 
     /** The part of the joined video where the media played, encoded again exactly. */
-    private fun cutJoined(context: Context, joined: Uri, clip: JoinClip, step: SplitStep.CutJoined): Uri {
+    private fun cutJoined(context: Context, joined: Uri, clip: JoinClip, step: SplitStep.CutJoined,
+        progress: (Int) -> Unit, cancelled: () -> Boolean): Uri {
         val media = MediaJoinExporter.probe(context, joined, "video/mp4", clip.media.name, 0L) ?: throw IOException("Vídeo mesclado ilegível")
         val end = step.endMs.coerceAtMost(media.durationMs)
         val request = JoinRequest(listOf(JoinClip(media, listOf(step.startMs..end))), MediaJoinRules.DEFAULT_PHOTO_SECONDS * 1000L, JoinQuality.NATIVE)
         val name = if (step.newVideo) VideoTrimRules.outputName(clip.media.name, System.currentTimeMillis())
             else clip.media.name.substringBeforeLast('.', clip.media.name) + ".mp4"
-        return MediaJoinExporter.encode(context, request, joined, name, {}, { false })
+        return MediaJoinExporter.encode(context, request, joined, name, progress, cancelled)
     }
 
     private fun keptPhoto(context: Context, joined: Uri, clip: JoinClip, step: SplitStep.PhotoEmbedded): Uri {

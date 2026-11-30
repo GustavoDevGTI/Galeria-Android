@@ -1,7 +1,6 @@
 package com.galeria.android
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
@@ -435,151 +434,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun showThemeColorDialog() {
-        val initialColor = Ui.themeSeed(this)
-        var selectedColor = initialColor
-        var applied = false
-        val panel = LinearLayout(this).apply {
-            tag = "theme_color_panel"
-            orientation = LinearLayout.VERTICAL
-            background = Ui.rounded(Ui.bg(this@SettingsActivity), 16, this@SettingsActivity, Ui.border(this@SettingsActivity), 1)
-            clipToOutline = true
-            Ui.setPadding(this, 20, 18, 12, 8)
+        ThemeColorDialog.show(this) {
+            if (!isFinishing) buildLayout()
         }
-
-        val title = TextView(this).apply {
-            setText(R.string.settings_choose_theme_color)
-            textSize = 19f
-            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
-        }
-        panel.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginEnd = Ui.dp(this@SettingsActivity, 8) })
-
-        val instruction = TextView(this).apply {
-            setText(R.string.settings_theme_color_instruction)
-            textSize = 13f
-        }
-        panel.addView(
-            instruction,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Ui.dp(this@SettingsActivity, 4)
-                bottomMargin = Ui.dp(this@SettingsActivity, 8)
-                marginEnd = Ui.dp(this@SettingsActivity, 8)
-            }
-        )
-
-        val wheel = ThemeColorWheelView(this).apply {
-            tag = ThemeColorWheelView.TAG
-            contentDescription = getString(R.string.settings_theme_color_wheel_description)
-            setColor(initialColor)
-        }
-        panel.addView(
-            wheel,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 260)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                marginEnd = Ui.dp(this@SettingsActivity, 8)
-            }
-        )
-
-        val dialogRef = arrayOfNulls<AlertDialog>(1)
-        fun textAction(label: Int, bold: Boolean, onClick: () -> Unit) = TextView(this).apply {
-            setText(label)
-            textSize = 15f
-            if (bold) setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
-            gravity = Gravity.CENTER
-            minHeight = Ui.dp(this@SettingsActivity, 48)
-            isClickable = true
-            isFocusable = true
-            Ui.setPadding(this, 12, 0, 12, 0)
-            setOnClickListener { onClick() }
-        }
-        val restore = textAction(R.string.settings_theme_restore, false) {
-            applied = true
-            prefs.edit().remove(Ui.THEME_COLOR_PREF).apply()
-            Haptics.perform(this@SettingsActivity, Haptics.Effect.CONFIRM)
-            Ui.clearThemePreview()
-            LauncherIconManager.syncWithPreferences(this@SettingsActivity)
-            dialogRef[0]?.dismiss()
-            Ui.applySystemBars(this@SettingsActivity)
-            buildLayout()
-        }.apply { visibility = if (prefs.contains(Ui.THEME_COLOR_PREF)) View.VISIBLE else View.GONE }
-        val cancel = textAction(R.string.action_cancel, false) { dialogRef[0]?.dismiss() }
-        val confirm = textAction(R.string.settings_theme_apply, true) {
-            applied = true
-            prefs.edit().putInt(Ui.THEME_COLOR_PREF, selectedColor).apply()
-            Haptics.perform(this@SettingsActivity, Haptics.Effect.CONFIRM)
-            Ui.clearThemePreview()
-            LauncherIconManager.syncWithPreferences(this@SettingsActivity)
-            dialogRef[0]?.dismiss()
-            Ui.toast(this@SettingsActivity, getString(R.string.settings_theme_color_applied))
-            Ui.applySystemBars(this@SettingsActivity)
-            buildLayout()
-        }
-        val actions = LinearLayout(this).apply {
-            tag = "theme_color_actions"
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(restore)
-            addView(View(this@SettingsActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(cancel)
-            addView(confirm, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = Ui.dp(this@SettingsActivity, 4) })
-        }
-        panel.addView(actions, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = Ui.dp(this@SettingsActivity, 12)
-            marginStart = -Ui.dp(this@SettingsActivity, 12)
-        })
-
-        // Rebuilds the screen behind the dialog so cards and texts follow the preview too,
-        // at most once per short pause while the finger is dragging on the wheel.
-        val refreshScreen = Runnable { if (!isFinishing) buildLayout() }
-        fun applyPreview(color: Int) {
-            selectedColor = Ui.normalizeThemeSeed(color)
-            Ui.setThemePreview(selectedColor)
-            root.setBackgroundColor(Ui.bg(this@SettingsActivity))
-            window.decorView.removeCallbacks(refreshScreen)
-            window.decorView.postDelayed(refreshScreen, PREVIEW_REFRESH_DELAY_MS)
-            Ui.applySystemBars(this@SettingsActivity)
-            val bg = Ui.bg(this@SettingsActivity)
-            panel.background = Ui.rounded(bg, 16, this@SettingsActivity, Ui.border(this@SettingsActivity), 1)
-            val mainText = Ui.text(this@SettingsActivity)
-            title.setTextColor(mainText)
-            instruction.setTextColor(Ui.muted(this@SettingsActivity))
-            val accent = Ui.accent(this@SettingsActivity)
-            val confirmColor = if (ThemeToneRules.contrastRatio(accent, bg) >= 4.5) accent else mainText
-            listOf(restore to Ui.muted(this@SettingsActivity), cancel to mainText, confirm to confirmColor)
-                .forEach { (action, color) ->
-                    action.setTextColor(color)
-                    action.background = android.graphics.drawable.RippleDrawable(
-                        ColorStateList.valueOf((mainText and 0x00FFFFFF) or 0x22000000),
-                        null,
-                        Ui.rounded(android.graphics.Color.WHITE, 10, this@SettingsActivity)
-                    )
-                }
-        }
-
-        wheel.onColorChanged = ::applyPreview
-        applyPreview(initialColor)
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(panel)
-        }
-        dialogRef[0] = AlertDialog.Builder(this)
-            .setView(scroll)
-            .create()
-        dialogRef[0]?.setOnDismissListener {
-            window.decorView.removeCallbacks(refreshScreen)
-            Ui.clearThemePreview()
-            if (!applied && !isFinishing) {
-                Ui.applySystemBars(this@SettingsActivity)
-                buildLayout()
-            }
-        }
-        dialogRef[0]?.let { dialog -> Ui.showCenteredPanel(dialog) }
     }
 
     /** Turning a protection on needs an app password (created on the spot); turning it off needs that password. */
@@ -738,7 +595,6 @@ class SettingsActivity : Activity() {
     companion object {
         const val EXTRA_OPEN_THEME = "open_theme"
         private const val REQ_MEDIA_LIBRARY = 20
-        private const val PREVIEW_REFRESH_DELAY_MS = 60L
 
         /** Options whose short summary needs more: the "i" next to them opens these details. */
         internal val SETTING_DETAILS = mapOf(

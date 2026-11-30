@@ -40,6 +40,9 @@ internal object AlbumSidebarRules {
 
     /** A vertical move first means the user is scrolling the grid. */
     fun isScroll(dx: Float, dy: Float, slopPx: Float): Boolean = abs(dy) > slopPx * 2 && abs(dy) > abs(dx)
+
+    /** The panel covers half of the screen, never the whole album. */
+    const val WIDTH_FRACTION = 0.5f
 }
 
 /**
@@ -108,7 +111,8 @@ internal class AlbumSidebar(
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         val insets = ViewCompat.getRootWindowInsets(root)?.getInsets(WindowInsetsCompat.Type.systemBars())
         val metrics = activity.resources.displayMetrics
-        val width = min(dp(320), (metrics.widthPixels * 0.86f).toInt())
+        // Half the screen, even if long names are cut: the album behind stays in sight.
+        val width = min(dp(320), (metrics.widthPixels * AlbumSidebarRules.WIDTH_FRACTION).toInt())
 
         val scrim = View(activity).apply {
             setBackgroundColor(0x59000000)
@@ -211,6 +215,13 @@ internal class AlbumSidebar(
             val selected = album.key == currentKey
             val row = Ui.albumTargetRow(activity, album).apply {
                 isSelected = selected
+                // Compact, for the narrow panel: a smaller cover leaves more of the name.
+                setPadding(dp(6), dp(4), dp(8), dp(4))
+                (getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply { width = dp(40); height = dp(40) }
+                (getChildAt(1) as TextView).apply {
+                    textSize = 14f
+                    setPadding(dp(8), 0, 0, 0)
+                }
                 background = RippleDrawable(
                     ColorStateList.valueOf((Ui.menuText(activity) and 0x00FFFFFF) or 0x22000000),
                     Ui.rounded(if (selected) Ui.menuHighlightSurface(activity) else Ui.menuOptionSurface(activity), 10, activity,
@@ -222,7 +233,7 @@ internal class AlbumSidebar(
                     textSize = 13f
                     setTextColor(Ui.menuText(activity))
                     alpha = 0.66f
-                    setPadding(dp(8), 0, 0, 0)
+                    setPadding(dp(6), 0, 0, 0)
                 })
                 setOnClickListener {
                     if (selected) dismiss() else dismiss { onPick(album) }

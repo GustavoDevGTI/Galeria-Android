@@ -17,6 +17,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -354,7 +355,7 @@ class Ui private constructor() {
                         topMargin = dp(context, 5)
                     }
                 )
-                setOnClickListener { listener() }
+                setOnClickListener { rememberTrigger(this); listener() }
             }
 
         @JvmStatic
@@ -402,8 +403,10 @@ class Ui private constructor() {
             val width = min(dp(context, SIDE_PANEL_MAX_WIDTH_DP), (metrics.widthPixels * widthFraction).roundToInt())
             window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // Menus no longer hang from the right edge: they come out of the icon that opened them
+            // and settle in the middle of the screen.
             window.attributes = window.attributes.apply {
-                gravity = Gravity.END or Gravity.TOP
+                gravity = Gravity.CENTER
                 this.width = width
                 height = if (fullHeight) {
                     min(
@@ -413,11 +416,39 @@ class Ui private constructor() {
                 } else {
                     WindowManager.LayoutParams.WRAP_CONTENT
                 }
-                x = dp(context, SIDE_PANEL_END_MARGIN_DP)
-                y = dp(context, SIDE_PANEL_TOP_MARGIN_DP)
+                x = 0
+                y = 0
                 dimAmount = 0.32f
                 windowAnimations = 0
             }
+        }
+
+        private var triggerX = 0f
+        private var triggerY = 0f
+        private var triggerAt = 0L
+
+        /** Remembers the icon just tapped, so the menu it opens can come out of it. */
+        @JvmStatic
+        fun rememberTrigger(view: View) {
+            val location = IntArray(2).also(view::getLocationOnScreen)
+            triggerX = location[0] + view.width / 2f
+            triggerY = location[1] + view.height / 2f
+            triggerAt = android.os.SystemClock.uptimeMillis()
+        }
+
+        /** Where the icon that opened the next menu is on screen, if one was tapped a moment ago. */
+        internal fun recentTrigger(): android.graphics.PointF? =
+            if (android.os.SystemClock.uptimeMillis() - triggerAt <= TRIGGER_VALID_MS) android.graphics.PointF(triggerX, triggerY) else null
+
+        /**
+         * Brings a centered menu in growing out of the screen point ([originX], [originY]) — the icon
+         * that opened it — or out of its own center when there is none.
+         */
+        internal fun emergeFrom(view: View, originX: Float?, originY: Float?, endAction: (() -> Unit)? = null) {
+            val location = IntArray(2).also(view::getLocationOnScreen)
+            val pivotX = originX?.let { (it - location[0]).coerceIn(0f, view.width.toFloat()) } ?: view.width / 2f
+            val pivotY = originY?.let { (it - location[1]).coerceIn(0f, view.height.toFloat()) } ?: view.height / 2f
+            Motion.enter(view, MENU_EMERGE_SCALE, Motion.MODAL_MS, pivotX, pivotY, endAction)
         }
 
         @JvmStatic
@@ -429,6 +460,7 @@ class Ui private constructor() {
         ): AlertDialog {
             val initialDecor = dialog.window?.decorView
             initialDecor?.alpha = 0f
+            val origin = recentTrigger()
             applySidePanelStyle(dialog, widthFraction, fullHeight)
             dialog.setOnShowListener {
                 applySidePanelStyle(dialog, widthFraction, fullHeight)
@@ -438,10 +470,8 @@ class Ui private constructor() {
                 decor.postDelayed({
                     if (!dialog.isShowing) return@postDelayed
                     applySidePanelStyle(dialog, widthFraction, fullHeight)
-                    // Grows out of its top-end corner, where the panel is anchored.
-                    val rtl = decor.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                    Motion.enter(decor, Motion.POPOVER_SCALE, Motion.POPOVER_MS,
-                        pivotX = if (rtl) 0f else decor.width.toFloat(), pivotY = 0f) { onShown?.invoke() }
+                    // Grows out of the icon that opened it, toward the middle of the screen.
+                    emergeFrom(decor, origin?.x, origin?.y) { onShown?.invoke() }
                 }, SIDE_PANEL_LAYOUT_DELAY_MS)
             }
             dialog.show()
@@ -1064,11 +1094,8 @@ class Ui private constructor() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             )
-            val width = dp(context, widthDp)
-            val popup = PopupWindow(scroll, width, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-                isOutsideTouchable = true
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                elevation = dp(context, 10).toFloat()
+            val width = min(dp(context, widthDp + CENTERED_MENU_EXTRA_WIDTH_DP), context.resources.displayMetrics.widthPixels - dp(context, 32))
+            val popup = centeredMenuPopup(anchor, scroll, width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setOnDismissListener {
                     pendingSelection[0]?.let { selected ->
                         pendingSelection[0] = null
@@ -1077,7 +1104,40 @@ class Ui private constructor() {
                 }
             }
             localPopupRef[0] = popup
-            popup.showAsDropDown(anchor, anchor.width - width, dp(context, 6))
+            return popup
+        }
+
+        /**
+         * A menu in the middle of the screen over a dimmed background, growing out of the icon that
+         * opened it (or out of [anchor]); tapping outside closes it.
+         */
+        private fun centeredMenuPopup(anchor: View, content: View, width: Int, height: Int): PopupWindow {
+            val context = anchor.context
+            val origin = recentTrigger() ?: IntArray(2).also(anchor::getLocationOnScreen)
+                .let { android.graphics.PointF(it[0] + anchor.width / 2f, it[1] + anchor.height / 2f) }
+            val scrim = FrameLayout(context).apply {
+                tag = CENTERED_MENU_TAG
+                setBackgroundColor(0x52000000)
+            }
+            content.isClickable = true
+            content.elevation = dp(context, 12).toFloat()
+            scrim.addView(content, FrameLayout.LayoutParams(width, height, Gravity.CENTER).apply {
+                topMargin = dp(context, 24)
+                bottomMargin = dp(context, 24)
+            })
+            val popup = PopupWindow(scrim, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, true).apply {
+                isOutsideTouchable = true
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                animationStyle = 0
+            }
+            scrim.setOnClickListener { popup.dismiss() }
+            content.alpha = 0f
+            scrim.alpha = 0f
+            popup.showAtLocation(anchor.rootView, Gravity.CENTER, 0, 0)
+            content.post {
+                scrim.animate().alpha(1f).setDuration(Motion.POPOVER_MS).setInterpolator(Motion.easeOut).start()
+                emergeFrom(content, origin.x, origin.y)
+            }
             return popup
         }
 
@@ -1209,16 +1269,10 @@ class Ui private constructor() {
                 })
             }
             scroll.addView(content, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            val width = min(dp(context, 320), context.resources.displayMetrics.widthPixels - dp(context, 24))
-            val location = IntArray(2)
-            anchor.getLocationOnScreen(location)
-            val top = location[1] + anchor.height + dp(context, 6)
-            val availableHeight = max(dp(context, 180), context.resources.displayMetrics.heightPixels - top - dp(context, 16))
+            val width = min(dp(context, 360), context.resources.displayMetrics.widthPixels - dp(context, 32))
+            val availableHeight = max(dp(context, 180), (context.resources.displayMetrics.heightPixels * 0.78f).roundToInt())
             val desiredHeight = dp(context, 56 + albums.size * 63 + if (onNewFolder != null) 63 else 0)
-            val popup = PopupWindow(scroll, width, min(availableHeight, desiredHeight), true).apply {
-                isOutsideTouchable = true
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                elevation = dp(context, 12).toFloat()
+            val popup = centeredMenuPopup(anchor, scroll, width, min(availableHeight, desiredHeight)).apply {
                 setOnDismissListener {
                     if (pendingNewFolder[0]) {
                         pendingNewFolder[0] = false
@@ -1231,7 +1285,6 @@ class Ui private constructor() {
                 }
             }
             localPopupRef[0] = popup
-            popup.showAsDropDown(anchor, anchor.width - width, dp(context, 6))
             return popup
         }
 
@@ -1427,12 +1480,15 @@ class Ui private constructor() {
         private const val SELECTION_ACTION_LABEL_TAG = "selection_action_label"
         private const val SELECTION_ACTION_DOCK_TAG = "selection_action_dock"
         private const val DIALOG_PRIMARY_ACTION_TAG = "dialog_primary_action"
-        private const val SIDE_PANEL_MAX_WIDTH_DP = 280
+        private const val SIDE_PANEL_MAX_WIDTH_DP = 380
+        private const val TRIGGER_VALID_MS = 1_500L
+        private const val MENU_EMERGE_SCALE = 0.72f
+        private const val CENTERED_MENU_EXTRA_WIDTH_DP = 32
+        internal const val CENTERED_MENU_TAG = "centered_menu"
         private const val SIDE_PANEL_RADIUS_DP = 16
-        private const val SIDE_PANEL_END_MARGIN_DP = 8
         private const val SIDE_PANEL_TOP_MARGIN_DP = 72
         private const val SIDE_PANEL_BOTTOM_MARGIN_DP = 28
-        private const val SIDE_PANEL_WIDTH_FRACTION = 0.60f
+        private const val SIDE_PANEL_WIDTH_FRACTION = 0.86f
         private const val SIDE_PANEL_MAX_HEIGHT_FRACTION = 0.82f
     }
 }

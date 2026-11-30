@@ -745,8 +745,6 @@
     <string name="settings_join_in_background">Fusionar en segundo plano</string>
     <string name="settings_join_in_background_hint">Sigue fusionando los medios después de salir del editor.</string>
     <string name="action_separate">Separar</string>
-    <string name="separate_title">¿Separar este video?</string>
-    <string name="separate_message">El video fusionado va a la papelera.</string>
     <string name="separated">Medios separados</string>
     <string name="separate_cancelled">Separación cancelada</string>
     <string name="settings_clock_photos">Reloj también en las fotos</string>
@@ -776,4 +774,21 @@
     <string name="timeline_range_start">Iniciar fragmento aquí</string>
     <string name="timeline_range_end">Terminar fragmento aquí</string>
     <string name="timeline_range_reset">Reproducir vídeo completo</string>
+    <string name="action_rotate">Girar</string>
+    <string name="action_properties">Propiedades</string>
+    <string name="action_rename">Cambiar nombre</string>
+    <string name="action_create_shortcut">Crear acceso directo</string>
+    <string name="action_fix_date">Corregir fecha de la foto</string>
+    <string name="separate_running">Separando medios</string>
+    <string name="separate_failed">No se pudieron separar los medios</string>
+    <string name="separate_progress">%1$d%%</string>
+    <string name="separate_none">Selecciona un video combinado para separar</string>
+    <string name="selection_single_only">Selecciona solo un medio para esta opción</string>
+    <string name="selection_copied">Medios copiados: %1$d</string>
+    <string name="selection_rotated">Fotos giradas: %1$d</string>
+    <string name="selection_hidden">Medios ocultos: %1$d</string>
+    <string name="selection_properties_summary">%1$d elementos\nFotos: %2$d · Videos: %3$d\nTamaño total: %4$s</string>
+    <string name="shortcut_failed">Esta pantalla de inicio no acepta accesos directos</string>
+    <string name="fix_date_none">No se encontró otra fecha en estos archivos</string>
+    <string name="fix_date_done">Fechas corregidas: %1$d</string>
 </resources>

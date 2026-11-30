@@ -15,7 +15,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.NoMatchingViewException
 import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import org.hamcrest.Matchers.`is`
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -116,17 +118,65 @@ class MediaSplitInstrumentedTest {
             putExtra("name", name(joined))
         }
         ActivityScenario.launch<DetailActivity>(intent).use { scenario ->
+            // The joined video shows "Separar" in its own bar, not only in the menu.
+            awaitView { onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).check(matches(isDisplayed())) }
             onView(withContentDescription(R.string.action_more_options)).perform(clickClickableAncestor())
             awaitView { onView(withText(R.string.action_separate)).check(matches(isDisplayed())) }
+            // No question and no editor: the work starts at once, with only a progress bar.
             onView(withText(R.string.action_separate)).perform(clickClickableAncestor())
-            awaitView { onView(withText(R.string.separate_title)).inRoot(isDialog()).check(matches(isDisplayed())) }
-            onView(withText(R.string.action_separate)).inRoot(isDialog()).perform(clickClickableAncestor())
             val deadline = SystemClock.uptimeMillis() + 30_000L
             while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200L)
             assertEquals("O visualizador sai do vídeo juntado", Lifecycle.State.DESTROYED, scenario.state)
         }
         assertEquals(1, trashedFlag(joined))
         assertEquals("Os originais continuam onde estavam", 0, trashedFlag(first))
+    }
+
+    @Test fun separatingShowsAProgressBarThatCanGoToTheBackground() = cleaning {
+        val folder = "Movies/GaleriaSplitBackground-${System.nanoTime()}/"
+        val first = insertVideo(folder, "a.mp4").also { created += it }
+        val second = insertVideo(folder, "b.mp4").also { created += it }
+        val clips = listOf(JoinClip(probe(first, "video/mp4", "a.mp4"), listOf(0L..500L)),
+            JoinClip(probe(second, "video/mp4", "b.mp4"), listOf(0L..500L)))
+        val joined = MediaJoinExporter.export(context, JoinRequest(clips, 4_000L, JoinQuality.NATIVE), {}, { false }).also { created += it }
+        val intent = ViewerLaunch.internal(context, Intent(context, DetailActivity::class.java)).apply {
+            putExtra("uri", joined.toString())
+            putExtra("mime", "video/mp4")
+            putExtra("name", name(joined))
+        }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        MediaSplitJobs.testGate = gate
+        try {
+            ActivityScenario.launch<DetailActivity>(intent).use { scenario ->
+                awaitView { onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).check(matches(isDisplayed())) }
+                onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).perform(clickClickableAncestor())
+                // Only a progress bar, with "Segundo plano" to hide it; the work goes on.
+                awaitView { onView(withTagValue(`is`(SplitProgressHost.TAG))).check(matches(isDisplayed())) }
+                onView(withTagValue(`is`("split_progress_bar"))).check(matches(isDisplayed()))
+                onView(withTagValue(`is`("split_background"))).perform(clickClickableAncestor())
+                onView(withTagValue(`is`(SplitProgressHost.TAG))).check(doesNotExist())
+                assertTrue(MediaSplitJobs.state is MediaSplitJobs.State.Running)
+                gate.countDown()
+                val deadline = SystemClock.uptimeMillis() + 60_000L
+                while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200L)
+                assertEquals("Terminado em segundo plano, o visualizador sai do vídeo juntado", Lifecycle.State.DESTROYED, scenario.state)
+            }
+        } finally {
+            gate.countDown()
+            MediaSplitJobs.testGate = null
+        }
+        assertEquals(1, trashedFlag(joined))
+        val written = newVideosIn(folder).also { created += it }
+        assertEquals("Os dois trechos voltam como vídeos novos", 2, written.size)
+    }
+
+    private fun newVideosIn(folder: String): List<Uri> {
+        val uris = ArrayList<Uri>()
+        context.contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?", arrayOf(folder, "%-cortado-%"), null)?.use {
+            while (it.moveToNext()) uris += android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.getLong(0))
+        }
+        return uris
     }
 
     private fun cleaning(block: () -> Unit) {

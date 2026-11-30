@@ -73,6 +73,11 @@ class AlbumSidebarInstrumentedTest {
                 waitFor { onView(withTagValue(equalTo("album_sidebar"))).check(matches(isDisplayed())) }
                 onView(withText(first.name)).check(matches(isDisplayed()))
                 onView(withText("5")).check(matches(isDisplayed()))
+                // Half of the screen at most: the album behind stays in sight.
+                onView(withTagValue(equalTo("album_sidebar"))).check { view, _ ->
+                    val screen = view.resources.displayMetrics.widthPixels
+                    org.junit.Assert.assertTrue("Aba com ${view.width}px numa tela de ${screen}px", view.width <= screen / 2 + 1)
+                }
 
                 onView(withText(second.name)).perform(click())
                 waitFor { onView(withHint("Pesquisar em ${second.name}")).check(matches(isDisplayed())) }

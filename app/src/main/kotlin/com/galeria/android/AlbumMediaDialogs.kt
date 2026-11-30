@@ -129,8 +129,12 @@ internal fun AlbumMediaActivity.albumBrowseActions(): List<BrowseAction> {
             })
         }
         add(BrowseAction("theme", R.drawable.ic_palette, getString(R.string.action_theme)) {
-            startActivity(Intent(this@albumBrowseActions, SettingsActivity::class.java)
-                .putExtra(SettingsActivity.EXTRA_OPEN_THEME, true))
+            // Chosen right here: the album follows the colour while the wheel turns.
+            ThemeColorDialog.show(this@albumBrowseActions) {
+                Ui.applySystemBars(this@albumBrowseActions)
+                applyBrowseTheme()
+                refreshAlbumBrowseBar()
+            }
         })
     }
 }

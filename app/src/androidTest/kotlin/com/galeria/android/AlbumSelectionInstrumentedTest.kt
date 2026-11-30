@@ -175,10 +175,27 @@ class AlbumSelectionInstrumentedTest {
                 // The Menu keeps the other selection actions, such as joining, in the icon panel.
                 onView(withContentDescription(R.string.action_selection_menu)).check(matches(isDisplayed())).perform(click())
                 onView(withContentDescription(R.string.action_join)).check(matches(isDisplayed()))
+                // Every option of a gallery's selection menu is in the panel, as icons.
+                scenario.onActivity { activity ->
+                    val missing = listOf("separate", "copy_to", "rotate", "properties", "rename", "hide", "shortcut",
+                        "open_with", "set_as", "resize", "edit", "fix_date", "select_all")
+                        .filter { activity.window.decorView.findViewWithTag<View>("browse_panel_$it") == null }
+                    assertEquals("Opções ausentes no Menu da seleção", emptyList<String>(), missing)
+                }
                 pressBack()
                 waitUntilHint("3/3")
                 onView(withContentDescription("Mover")).check(matches(isDisplayed())).perform(click())
                 waitUntilText("Mover para")
+                // The destinations come out of the "Mover" icon and sit in the middle of the screen.
+                onView(withText("Mover para")).check { view, error ->
+                    if (error != null) throw error
+                    val panel = generateSequence(view) { it.parent as? View }.first { it.parent?.let { parent -> (parent as View).tag == Ui.CENTERED_MENU_TAG } == true }
+                    val location = IntArray(2).also(panel::getLocationOnScreen)
+                    val screen = view.resources.displayMetrics.widthPixels
+                    val gapLeft = location[0]
+                    val gapRight = screen - location[0] - panel.width
+                    org.junit.Assert.assertTrue("Menu centralizado: $gapLeft/$gapRight", kotlin.math.abs(gapLeft - gapRight) <= Ui.dp(view.context, 2))
+                }
                 onView(withContentDescription("Álbum Oculto")).check(doesNotExist())
                 onView(withContentDescription("Álbum GaleriaSelectionHidden-$suffix")).check(doesNotExist())
             }

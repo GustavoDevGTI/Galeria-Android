@@ -18,6 +18,7 @@ import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -143,6 +144,22 @@ class BrowseActionPanelInstrumentedTest {
                 assertEquals("A ordem do painel deve sobreviver à reabertura", "browse_panel_theme",
                     (grid.getChildAt(0) as android.view.ViewGroup).getChildAt(0).tag)
             }
+        }
+    }
+
+    @Test fun themeIsChosenRightThereWithoutOpeningTheSettings() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            onView(withContentDescription(R.string.action_menu)).perform(click())
+            onView(withTagValue(`is`("browse_panel_theme"))).perform(click())
+            waitFor {
+                onView(withTagValue(`is`("theme_color_panel"))).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .check(matches(isDisplayed()))
+            }
+            // Still on the home screen: the panel did not send the user into Configurações.
+            assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED, scenario.state)
+            scenario.onActivity { activity -> assertTrue(activity is MainActivity) }
+            onView(withText(R.string.action_cancel)).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(click())
+            waitFor { onView(withTagValue(`is`("theme_color_panel"))).check(doesNotExist()) }
         }
     }
 

@@ -2,7 +2,7 @@
 
 App de galeria Android nativo, totalmente em Kotlin, com foco em desempenho, navegação fluida e gestão real de mídias e pastas do aparelho.
 
-Versão atual: **0.9.28** (código Android `9028`), com o [organizador circular de álbuns](docs/ORGANIZADOR-CIRCULAR.md). Consulte as [notas da release v0.9.28](docs/RELEASE-0.9.28.md).
+Versão atual: **0.9.29** (código Android `9029`), com o [organizador circular de álbuns](docs/ORGANIZADOR-CIRCULAR.md). Consulte as [notas da release v0.9.29](docs/RELEASE-0.9.29.md).
 
 ## Stack atual
 
@@ -135,9 +135,10 @@ Na primeira abertura, a Galeria apresenta os dois níveis e recomenda o acesso p
 
 ## Testes automatizados
 
-A versão 0.9.28 permite aproximar a linha do tempo no ponto tocado e repetir um trecho marcado pelas alças, tanto em vídeos quanto em fotos em movimento. O Menu acompanha o dedo durante o arrasto, e o botão de expandir fica no canto inferior esquerdo das miniaturas. Consulte as [notas da release](docs/RELEASE-0.9.28.md).
+A versão 0.9.29 traz o Menu da seleção completo (Separar, Copiar para, Girar, Propriedades, Renomear, Ocultar, Criar atalho, Abrir com, Definir como, Redimensionar, Editar, Corrigir data da foto e Selecionar tudo), menus que saem do ícone e ficam centralizados, Tema escolhido na própria tela, Separar em segundo plano com notificação e a aba de álbuns ocupando metade da tela. Consulte as [notas da release](docs/RELEASE-0.9.29.md).
 
-A regressão completa da 0.9.28 aprovou 390 testes unitários e 200 testes de interface, sem falhas ou ignorados. Lint sem erros e OCR do APK otimizado aprovado nos fundos claro e escuro.
+A regressão completa da 0.9.29 aprovou 395 testes unitários e 202 testes de interface, sem falhas ou ignorados. Lint sem erros e OCR do APK otimizado aprovado nos fundos claro e escuro.
+
 
 Os testes locais ficam em `app/src/test/kotlin` e as integrações Android em `app/src/androidTest/kotlin`. Os comandos por área, critérios de entrega e evidências estão no [guia de validação](docs/TESTES-VALIDACAO.md).
 
@@ -171,13 +172,13 @@ O perfil gerado e incluído no APK fica em `app/src/main/baseline-prof.txt`. Med
 
 A árvore atual mantém o código e a documentação vigentes. APKs e notas de versões anteriores ficam nas [releases e tags do GitHub](https://github.com/GustavoDevGTI/Galeria-Android/releases), sem cópias de binários no repositório.
 
-O `versionName` acompanha a tag sem o prefixo `v`. O `versionCode` usa `major * 1.000.000 + minor * 1.000 + patch`; a versão 0.9.28 usa o código `9028`.
+O `versionName` acompanha a tag sem o prefixo `v`. O `versionCode` usa `major * 1.000.000 + minor * 1.000 + patch`; a versão 0.9.29 usa o código `9029`.
 
 ## APK gerado
 
 Download direto da versão mais recente:
 
-[Baixar Galeria Android - versão 0.9.28](https://github.com/GustavoDevGTI/Galeria-Android/releases/download/v0.9.28/Galeria-Android-versao-0.9.28.apk)
+[Baixar Galeria Android - versão 0.9.29](https://github.com/GustavoDevGTI/Galeria-Android/releases/download/v0.9.29/Galeria-Android-versao-0.9.29.apk)
 
 Build padrão do Gradle:
 
@@ -188,10 +189,10 @@ app\build\outputs\apk\release\app-release.apk
 APK de distribuição publicado somente como anexo no GitHub Releases:
 
 ```text
-Galeria-Android-versao-0.9.28.apk
+Galeria-Android-versao-0.9.29.apk
 ```
 
-O APK 0.9.28 usa a mesma chave permanente das versões recentes. Atualize por cima da versão release instalada para preservar as preferências. Se houver conflito com uma instalação debug, não desinstale sem antes preservar os dados e preferências necessários.
+O APK 0.9.29 usa a mesma chave permanente das versões recentes. Atualize por cima da versão release instalada para preservar as preferências. Se houver conflito com uma instalação debug, não desinstale sem antes preservar os dados e preferências necessários.
 
 ### Fluxo obrigatório de release no GitHub
 

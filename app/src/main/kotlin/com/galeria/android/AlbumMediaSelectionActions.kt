@@ -63,7 +63,10 @@ internal fun AlbumMediaActivity.shareSelected() {
 /** Selection bar layout: four shortcuts by default and everything else in its Menu panel. */
 internal object SelectionBarLayout {
     val defaultBar = listOf("share", "favorite", "delete", "move")
-    val defaultOrder = defaultBar + "join"
+    val defaultOrder = defaultBar + listOf(
+        "join", "separate", "copy_to", "rotate", "properties", "rename", "hide", "shortcut",
+        "open_with", "set_as", "resize", "edit", "fix_date", "select_all"
+    )
 }
 
 internal fun AlbumMediaActivity.selectionLayoutStore() = BrowseLayoutStore(
@@ -86,7 +89,7 @@ internal fun AlbumMediaActivity.selectionBarActions(): List<BrowseAction> = if (
         SecurityGate.requireFileOperation(this) { askMoveSelected() }
     },
     BrowseAction("join", R.drawable.ic_join, getString(R.string.action_join)) { joinSelected() }
-)
+) + extraSelectionActions()
 
 internal fun AlbumMediaActivity.refreshSelectionBar() {
     val actions = selectionBarActions()

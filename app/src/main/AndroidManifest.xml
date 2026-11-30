@@ -34,6 +34,10 @@
             android:name=".MediaJoinActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <service
+            android:name=".MediaSplitService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
+        <service
             android:name=".MediaJoinService"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
