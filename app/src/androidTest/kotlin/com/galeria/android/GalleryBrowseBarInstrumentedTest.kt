@@ -243,15 +243,18 @@ class GalleryBrowseBarInstrumentedTest {
         }
     }
 
-    @Test fun deleteStaysAtTheSameRightEdgeForPhotoVideoAndAdditionalPhotoActions() {
+    @Test fun viewerBarHasShortcutsAndAMenuWithTheOldOptionsAsIcons() {
         val photo = File(context.cacheDir, "browse-delete-${System.nanoTime()}.png")
         val video = File(context.cacheDir, "browse-delete-${System.nanoTime()}.mp4")
         val bitmap = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).apply { drawColor(Color.WHITE); drawText("DOCUMENTO GALERIA TESTE", 50f, 300f, Paint().apply { color = Color.BLACK; textSize = 60f }) }
         photo.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle()
         instrumentation.context.assets.open("playback-sample.mp4").use { input -> video.outputStream().use(input::copyTo) }
+        // The viewer's layouts start as shipped.
+        context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE).edit().apply {
+            listOf("viewer_photo", "viewer_video").forEach { remove("browse_bar_$it"); remove("browse_order_$it") }
+        }.commit()
         try {
-            var photoInset = 0f
             for ((file, mime) in listOf(photo to "image/png", video to "video/mp4")) {
                 ActivityScenario.launch<DetailActivity>(ViewerLaunch.internal(context, Intent(context, DetailActivity::class.java)).apply {
                     putExtra("uri", Uri.fromFile(file).toString()); putExtra("name", file.name); putExtra("mime", mime)
@@ -262,31 +265,39 @@ class GalleryBrowseBarInstrumentedTest {
                         ready
                     }
                     onView(withTagValue(`is`("viewer_delete"))).check(matches(isDisplayed()))
+                    // The three dots are gone: the options are icons in the bar's Menu.
+                    onView(withContentDescription(R.string.action_more_options)).check(doesNotExist())
                     scenario.onActivity {
-                        val button = it.window.decorView.findViewWithTag<View>("viewer_delete")
-                        val parent = button.parent as ViewGroup
-                        assertSame(button, parent.getChildAt(parent.childCount - 1))
-                        val inset = parent.width - button.x - button.width / 2f
-                        assertEquals(parent.width / 10f, inset, 1f)
-                        if (mime == "image/png") photoInset = inset else assertEquals(photoInset, inset, 1f)
-                        val actions = (0 until parent.childCount).map(parent::getChildAt).filter { view -> view.visibility == View.VISIBLE }
-                        val middle = if (mime == "image/png") listOf("ocr_text_action", "viewer_information")
-                            else listOf("viewer_sound", "viewer_cinema_mode_button")
-                        assertEquals(listOf("viewer_edit") + middle + listOf("viewer_share", "viewer_delete"), actions.map { view -> view.tag })
-                        actions.forEachIndexed { index, view ->
-                            assertEquals(parent.width / 5f, view.width.toFloat(), 1f)
-                            assertEquals((index + 0.5f) * parent.width / 5f, view.x + view.width / 2f, 1f)
-                            assertTrue(view is android.widget.ImageButton)
+                        val root = it.window.decorView
+                        val bar = root.findViewWithTag<ViewGroup>("viewer_actions")
+                        val dock = bar.getChildAt(0) as ViewGroup
+                        val shortcuts = if (mime == "image/png") listOf("viewer_edit", "viewer_information", "viewer_share", "viewer_delete")
+                            else listOf("viewer_sound", "viewer_cinema", "viewer_share", "viewer_delete")
+                        // Four shortcuts and the fixed Menu, at equal widths, like the other screens.
+                        assertEquals(shortcuts + DetailActivity.VIEWER_MENU_TAG, (0 until dock.childCount).map { index -> dock.getChildAt(index).tag })
+                        (0 until dock.childCount).map(dock::getChildAt).forEach { view ->
+                            assertEquals(dock.getChildAt(0).width.toFloat(), view.width.toFloat(), 1f)
                             assertTrue(view.isClickable && view.isFocusable)
                         }
-                        assertNull("A barra de álbuns não deve ocupar o visualizador", it.window.decorView.findViewWithTag<View>("gallery_browse_bar"))
+                        // Where the dots were, the top bar ends with the OCR button.
+                        val ocr = root.findViewWithTag<View>("ocr_text_action")
+                        val top = ocr.parent as ViewGroup
+                        assertSame(ocr, top.getChildAt(top.childCount - 1))
+                        assertNull("A barra de álbuns não deve ocupar o visualizador", root.findViewWithTag<View>("gallery_browse_bar"))
                     }
+                    onView(withTagValue(`is`(DetailActivity.VIEWER_MENU_TAG))).perform(click())
+                    onView(withTagValue(`is`("browse_panel"))).check(matches(isDisplayed()))
+                    scenario.onActivity {
+                        val expected = if (mime == "image/png") listOf("rename", "open_with", "copy_to", "move_to", "hide", "set_as", "rotate",
+                            "export_pdf", "resize", "presentation")
+                            else listOf("edit", "open_with", "copy_to", "move_to", "hide", "information", "loop")
+                        val missing = expected.filter { id -> it.window.decorView.findViewWithTag<View>("browse_panel_$id") == null }
+                        assertEquals("Opções do antigo menu ausentes no Menu da mídia", emptyList<String>(), missing)
+                    }
+                    pressBack()
+                    onView(withTagValue(`is`("browse_panel"))).check(doesNotExist())
                     if (mime == "image/png") {
                         waitUntil { var visible = false; scenario.onActivity { visible = it.window.decorView.findViewWithTag<View>("ocr_text_action").isShown }; visible }
-                        scenario.onActivity {
-                            val button = it.window.decorView.findViewWithTag<View>("viewer_delete")
-                            assertEquals(photoInset, (button.parent as View).width - button.x - button.width / 2f, 1f)
-                        }
                         screenshot("browse-photo-delete-qa.png")
                         onView(withTagValue(`is`("viewer_information"))).perform(click())
                         waitUntil {

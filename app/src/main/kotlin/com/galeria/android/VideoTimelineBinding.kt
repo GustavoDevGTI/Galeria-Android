@@ -27,7 +27,6 @@ internal class VideoTimelineBinding(private val view: VideoTimelineView) {
     private var playbackPrepared = false
     var onPosition: ((Long, Long) -> Unit)? = null
     var onScrubbing: ((Boolean) -> Unit)? = null
-    var onOpenRequested: (() -> Unit)? = null
     val scrubPositionMs: Long?
         get() = if (view.isScrubbing) view.positionMs else if (progressTracking) progressPosition else null
     private val tick = object : Runnable {
@@ -61,7 +60,6 @@ internal class VideoTimelineBinding(private val view: VideoTimelineView) {
         progressBar = bar
         bar.max = 100_000
         bar.isEnabled = false
-        bar.setOnClickListener { if (!suspended) onOpenRequested?.invoke() }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(seekBar: SeekBar) {
                 if (suspended) return

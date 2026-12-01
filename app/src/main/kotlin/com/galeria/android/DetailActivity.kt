@@ -158,7 +158,12 @@ class DetailActivity : ComponentActivity() {
             changed = { clip -> motionPhotoButton.visibility = if (clip != null) View.VISIBLE else View.GONE }
         )
     }
-    private lateinit var actionsBar: LinearLayout
+    internal lateinit var actionsBar: GalleryBrowseBar
+    /** The Menu panel of each layout (photo, video, Trash) and the one in use. */
+    internal val viewerPanels = HashMap<String, BrowseActionPanel>()
+    internal var viewerPanel: BrowseActionPanel? = null
+    internal var viewerPanelScreen: String? = null
+    internal fun viewerBarReady(): Boolean = ::actionsBar.isInitialized
     internal lateinit var cinemaGestureIndicator: LinearLayout
     private lateinit var cinemaGestureLabel: TextView
     private lateinit var cinemaGestureProgress: ProgressBar
@@ -525,11 +530,15 @@ class DetailActivity : ComponentActivity() {
         if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) favoriteButton.visibility = View.GONE
         topBar.addView(favoriteButton, LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)))
 
-        val more = iconButton(R.drawable.ic_more_vertical, Ui.dp(this, 48)).apply {
-            contentDescription = getString(R.string.action_more_options)
-            setOnClickListener { showMediaMenu(it) }
+        // Where the three dots were: reading the text of a photo. The other options moved to the
+        // bottom bar's Menu, as icons, like in the rest of the gallery.
+        textRecognitionButton = iconButton(R.drawable.ic_text_recognition, Ui.dp(this, 48)).apply {
+            tag = "ocr_text_action"
+            contentDescription = getString(R.string.action_recognize_text)
+            visibility = View.GONE
+            setOnClickListener { recognizeCurrentImageText(currentItem()) }
         }
-        topBar.addView(more, LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 44)))
+        topBar.addView(textRecognitionButton, LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 44)))
 
         var touchClickX = Float.NaN
         var touchClickY = Float.NaN
@@ -641,9 +650,6 @@ class DetailActivity : ComponentActivity() {
         durationTime = timeLabel("00:00")
         videoTimeline = VideoTimelineView(this)
         timelineBinding = VideoTimelineBinding(videoTimeline).apply {
-            onOpenRequested = {
-                if (!timelineExpanded) { timelineExpanded = true; updateTimelineVisibility() }
-            }
             onPosition = { position, duration ->
                 currentTime.text = formatTime(position)
                 durationTime.text = formatTime(duration)
@@ -698,8 +704,8 @@ class DetailActivity : ComponentActivity() {
             setOnClickListener {
                 if (videoTimeline.expansionState == VideoTimelineView.ExpansionState.LOADING) return@setOnClickListener
                 videoTimeline.cancelGesture()
-                // First press: an overview of the whole video. Each press brings it closer (one
-                // second per picture, then frame by frame); the next one closes it.
+                // First press: an overview of the whole video. The next brings it closer (one second
+                // per picture); the one after closes it.
                 if (timelineExpanded && videoTimeline.zoomLevel < VideoTimelineRules.ZOOM_LEVELS - 1) {
                     // The strip stays on screen while the closer pictures load around the playhead.
                     videoTimeline.setZoomLevel(videoTimeline.zoomLevel + 1)
@@ -752,55 +758,13 @@ class DetailActivity : ComponentActivity() {
         videoTimeline.visibility = View.GONE
         bottomBar.addView(videoTimeline, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 58)))
 
-        actionsBar = LinearLayout(this).apply {
-            tag = "viewer_actions"
-            gravity = Gravity.CENTER
-        }
-        val edit = actionButton(R.drawable.ic_edit).apply {
-            tag = "viewer_edit"
-            contentDescription = getString(R.string.action_edit)
-            visibility = if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) View.GONE else View.VISIBLE
-            setOnClickListener {
-                when {
-                    currentItem().isVideo() -> openCurrentEditor()
-                    // A Motion Photo opens straight on choosing its frame.
-                    motionPhotoController.clipFor(motionPhotoSource(currentItem())) != null -> openMotionFrameChooser()
-                    else -> showImageEditMenu()
-                }
-            }
-        }
-        val share = actionButton(R.drawable.ic_share).apply {
-            tag = "viewer_share"
-            contentDescription = getString(R.string.action_share)
-            setOnClickListener { shareCurrent() }
-        }
-        val trash = actionButton(R.drawable.ic_trash).apply {
-            tag = "viewer_delete"
-            contentDescription = getString(
-                if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) R.string.action_delete_permanently
-                else R.string.action_delete
-            )
-            setOnClickListener { SecurityGate.requireFileOperation(this@DetailActivity) { confirmDeleteCurrent() } }
-        }
-        val restore = actionButton(R.drawable.ic_restore).apply {
-            contentDescription = getString(R.string.action_restore)
-            visibility = if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) View.VISIBLE else View.GONE
-            setOnClickListener { restoreCurrent() }
-        }
-        if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) {
-            share.visibility = View.GONE
-        }
-        soundButton = actionButton(R.drawable.ic_volume_on).apply {
-            tag = "viewer_sound"
-            contentDescription = getString(R.string.msg_mute)
-            setOnClickListener { toggleVideoSound() }
-        }
-        cinemaButton = actionButton(R.drawable.ic_movie).apply {
-            tag = CINEMA_BUTTON_TAG
-            contentDescription = getString(R.string.viewer_cinema_mode)
-            visibility = View.GONE
-            setOnClickListener { toggleCinemaMode() }
-        }
+        // Four shortcuts and the fixed "Menu", like the other screens; the icons stay white over the media.
+        actionsBar = GalleryBrowseBar(this, 0, "viewer_actions", "viewer_", VIEWER_MENU_TAG, overlay = true)
+        // These carry the state of the video controls; the bar shows them as shortcuts or menu icons.
+        soundButton = actionButton(R.drawable.ic_volume_on).apply { visibility = View.GONE }
+        cinemaButton = actionButton(R.drawable.ic_movie).apply { visibility = View.GONE }
+        separateButton = actionButton(R.drawable.ic_unjoin).apply { visibility = View.GONE }
+        imageInformationButton = actionButton(R.drawable.ic_information).apply { visibility = View.GONE }
         motionPhotoButton = actionButton(R.drawable.ic_motion_photo).apply {
             tag = "viewer_motion_photo"
             background = android.graphics.drawable.RippleDrawable(
@@ -812,36 +776,7 @@ class DetailActivity : ComponentActivity() {
             visibility = View.GONE
             setOnClickListener { toggleInlineMotionPhoto() }
         }
-        textRecognitionButton = actionButton(R.drawable.ic_text_recognition).apply {
-            tag = "ocr_text_action"
-            contentDescription = getString(R.string.action_recognize_text)
-            visibility = View.GONE
-            setOnClickListener { recognizeCurrentImageText(currentItem()) }
-        }
-        separateButton = actionButton(R.drawable.ic_unjoin).apply {
-            tag = SEPARATE_BUTTON_TAG
-            contentDescription = getString(R.string.action_separate)
-            visibility = View.GONE
-            setOnClickListener { SecurityGate.requireFileOperation(this@DetailActivity) { separateCurrent() } }
-        }
-        imageInformationButton = actionButton(R.drawable.ic_information).apply {
-            tag = "viewer_information"
-            contentDescription = getString(R.string.action_information)
-            visibility = View.GONE
-            setOnClickListener { showCurrentImageInformation() }
-        }
-        // Mutually exclusive photo/video actions share positions 2 and 3.
-        // Optional OCR detection and Motion Photo must not shift this row.
-        actionsBar.addView(edit, actionParams())
-        actionsBar.addView(textRecognitionButton, actionParams())
-        actionsBar.addView(soundButton, actionParams())
-        actionsBar.addView(imageInformationButton, actionParams())
-        actionsBar.addView(cinemaButton, actionParams())
-        actionsBar.addView(separateButton, actionParams())
-        actionsBar.addView(share, actionParams())
-        actionsBar.addView(restore, actionParams())
-        actionsBar.addView(trash, actionParams())
-        bottomBar.addView(actionsBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.ACTION_TOUCH_HEIGHT_DP)))
+        bottomBar.addView(actionsBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (!GalleryPreferences.flag(this, GalleryPreferences.SHOW_BOTTOM_ACTIONS)) actionsBar.visibility = View.GONE
 
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
@@ -887,89 +822,106 @@ class DetailActivity : ComponentActivity() {
     private fun actionButton(icon: Int): ImageButton =
         Ui.actionIconButton(this, icon, Color.WHITE)
 
-    private fun actionParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(0, Ui.dp(this, Ui.ACTION_TOUCH_HEIGHT_DP), 1f)
-
-    private fun showMediaMenu(anchor: View) {
-        val item = currentItem()
-        if (item.isImage()) {
-            val key = item.uri.toString()
-            val cached = imageMetadataCache[key]
-            if (cached != null) {
-                showResolvedMediaMenu(anchor, item, cached)
-            } else {
-                executor.execute {
-                    val metadata = metadataRepository.readImage(item.uri)
-                    imageMetadataCache[key] = metadata
-                    runOnUiThread {
-                        if (!isFinishing && anchor.isAttachedToWindow && currentItem().uri == item.uri) {
-                            showResolvedMediaMenu(anchor, item, metadata)
-                        }
-                    }
+    /**
+     * Everything the viewer offers for the current media: the bar shows the user's shortcuts and
+     * the Menu panel the rest, as icons, in the place of the old three-dot menu.
+     */
+    internal fun viewerBarActions(): List<BrowseAction> {
+        val item = mediaQueue.getOrNull(currentIndex) ?: return emptyList()
+        fun action(id: String, icon: Int, label: String, enabled: Boolean = true, selected: Boolean = false, run: () -> Unit) =
+            BrowseAction(id, icon, label, label, enabled, selected, run = run)
+        val information = action("information", R.drawable.ic_information, getString(R.string.action_information)) {
+            if (currentItem().isVideo()) showCurrentVideoInformation() else showCurrentImageInformation()
+        }
+        val openWith = action("open_with", R.drawable.ic_open_with, getString(R.string.viewer_menu_open_with)) { openCurrentWithAnotherApp() }
+        if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) return listOf(
+            action("restore", R.drawable.ic_restore, getString(R.string.action_restore)) { restoreCurrent() },
+            action("delete", R.drawable.ic_trash, getString(R.string.action_delete_permanently)) {
+                SecurityGate.requireFileOperation(this) { confirmDeleteCurrent() }
+            },
+            information,
+            openWith
+        )
+        val common = listOf(
+            action("edit", R.drawable.ic_edit, getString(R.string.action_edit)) {
+                when {
+                    currentItem().isVideo() -> openCurrentEditor()
+                    // A Motion Photo opens straight on choosing its frame.
+                    motionPhotoController.clipFor(motionPhotoSource(currentItem())) != null -> openMotionFrameChooser()
+                    else -> showImageEditMenu()
                 }
+            },
+            action("share", R.drawable.ic_share, getString(R.string.action_share)) { shareCurrent() },
+            action("delete", R.drawable.ic_trash, getString(R.string.action_delete)) {
+                SecurityGate.requireFileOperation(this) { confirmDeleteCurrent() }
+            },
+            information,
+            openWith,
+            action("copy_to", R.drawable.ic_copy, getString(R.string.msg_copy_to)) { askFolderForCopyOrMove(true, actionsBar) },
+            action("move_to", R.drawable.ic_arrow_right, getString(R.string.msg_move_to)) {
+                SecurityGate.requireFileOperation(this) { askFolderForCopyOrMove(false, actionsBar) }
+            },
+            action("hide", R.drawable.ic_eye_off, getString(R.string.msg_hide)) {
+                SecurityGate.requireFileOperation(this) { confirmHideCurrent() }
             }
-            return
+        )
+        if (!item.isVideo()) {
+            val metadata = imageMetadataCache[item.uri.toString()]
+            return common + listOfNotNull(
+                action("rename", R.drawable.ic_text, getString(R.string.msg_rename)) {
+                    SecurityGate.requireFileOperation(this) { askRenameCurrentImage() }
+                },
+                action("set_as", R.drawable.ic_set_as, getString(R.string.viewer_menu_set_as)) { setCurrentAsWallpaper() },
+                action("rotate", R.drawable.ic_rotate, getString(R.string.viewer_menu_rotate)) { rotateCurrentImage() },
+                action("export_pdf", R.drawable.ic_pdf, getString(R.string.viewer_menu_export_pdf)) { createPdfFromCurrentImage() },
+                action("resize", R.drawable.ic_resize, getString(R.string.viewer_menu_resize)) { openImageEditor() },
+                action("show_on_map", R.drawable.ic_map, getString(R.string.viewer_menu_show_on_map)) { openCurrentImageOnMap() }
+                    .takeIf { metadata?.hasLocation == true },
+                action("presentation", R.drawable.ic_slideshow, getString(R.string.viewer_menu_presentation)) { startImagePresentation() }
+                    .takeIf { !shuffleMode && !presentationMode }
+            )
         }
-        val key = item.uri.toString()
-        val known = if (sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) false else separableCache[key]
-        if (known != null) {
-            showResolvedMediaMenu(anchor, item, null, known)
-            return
-        }
-        executor.execute {
-            val separable = MediaSplitRules.separable(MediaJoinExporter.readRecord(this, item.uri))
-            runOnUiThread {
-                separableCache[key] = separable
-                if (!isFinishing && anchor.isAttachedToWindow && currentItem().uri == item.uri) {
-                    showResolvedMediaMenu(anchor, item, null, separable)
-                }
-            }
-        }
+        val looping = playbackController.isLooping() ||
+            ViewerStateRules.shouldLoopVideo(shuffleMode, presentationMode, prefs.getBoolean(GalleryPreferences.LOOP_VIDEOS, false))
+        return common + listOfNotNull(
+            action("sound", if (videoMuted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
+                getString(if (videoMuted) R.string.msg_unmute else R.string.msg_mute)) { toggleVideoSound() }
+                .takeIf { soundButton.visibility == View.VISIBLE },
+            // The icon shows the mode; the state is spoken, like the old button.
+            BrowseAction("cinema", if (cinemaMode) R.drawable.ic_movie_open else R.drawable.ic_movie, getString(R.string.viewer_cinema_mode),
+                enabled = cinemaButton.isEnabled,
+                state = getString(if (cinemaMode) R.string.viewer_cinema_active else R.string.viewer_cinema_inactive)) { toggleCinemaMode() }
+                .takeIf { cinemaButton.visibility == View.VISIBLE },
+            action("separate", R.drawable.ic_unjoin, getString(R.string.action_separate)) {
+                SecurityGate.requireFileOperation(this) { separateCurrent() }
+            }.takeIf { separateButton.visibility == View.VISIBLE },
+            action("audio_track", R.drawable.ic_audio_track, getString(R.string.viewer_audio_track)) { showAudioTrackDialog() }
+                .takeIf { cinemaMode },
+            action("subtitles", R.drawable.ic_subtitles, getString(R.string.viewer_subtitles)) { showSubtitleTrackDialog() }
+                .takeIf { cinemaMode },
+            action("loop", R.drawable.ic_repeat, getString(if (looping) R.string.viewer_menu_disable_loop else R.string.viewer_menu_enable_loop),
+                selected = looping) { toggleVideoLoop(); requestViewerBarRefresh() }
+                .takeIf { !shuffleMode }
+        )
     }
 
-    private fun showResolvedMediaMenu(anchor: View, item: MediaItem, imageMetadata: DetailImageMetadata?, separable: Boolean = false) {
-        val loopEnabled = playbackController.isLooping() ||
-            ViewerStateRules.shouldLoopVideo(
-                shuffleMode,
-                presentationMode,
-                prefs.getBoolean(GalleryPreferences.LOOP_VIDEOS, false)
-            )
-        Ui.showPopupOptions(
-            anchor,
-            ViewerMenuRules.options(
-                isVideo = item.isVideo(),
-                loopEnabled = loopEnabled,
-                shuffleMode = shuffleMode || presentationMode,
-                hasLocation = imageMetadata?.hasLocation == true,
-                cinemaMode = cinemaMode,
-                separable = separable
-            ),
-            widthDp = 216,
-            label = { ViewerMenuLabels.translate(this, it) }
-        ) { selected ->
-            when (selected) {
-                ViewerMenuRules.RENAME -> SecurityGate.requireFileOperation(this) { askRenameCurrentImage() }
-                ViewerMenuRules.OPEN_WITH -> openCurrentWithAnotherApp()
-                ViewerMenuRules.COPY_TO -> askFolderForCopyOrMove(true, anchor)
-                ViewerMenuRules.MOVE_TO -> SecurityGate.requireFileOperation(this) { askFolderForCopyOrMove(false, anchor) }
-                ViewerMenuRules.HIDE -> SecurityGate.requireFileOperation(this) { confirmHideCurrent() }
-                ViewerMenuRules.INFORMATION -> if (item.isVideo()) {
-                    showCurrentVideoInformation()
-                } else {
-                    showCurrentImageInformation()
-                }
-                ViewerMenuRules.ENABLE_LOOP,
-                ViewerMenuRules.DISABLE_LOOP -> toggleVideoLoop()
-                ViewerMenuRules.AUDIO_TRACK -> showAudioTrackDialog()
-                ViewerMenuRules.SUBTITLES -> showSubtitleTrackDialog()
-                ViewerMenuRules.SET_AS -> setCurrentAsWallpaper()
-                ViewerMenuRules.ROTATE -> rotateCurrentImage()
-                ViewerMenuRules.EXPORT_PDF -> createPdfFromCurrentImage()
-                ViewerMenuRules.RESIZE -> openImageEditor()
-                ViewerMenuRules.SHOW_ON_MAP -> openCurrentImageOnMap()
-                ViewerMenuRules.PRESENTATION -> startImagePresentation()
-                ViewerMenuRules.RECOGNIZE_TEXT -> recognizeCurrentImageText(item)
-                ViewerMenuRules.SEPARATE -> SecurityGate.requireFileOperation(this) { separateCurrent() }
+    private val viewerBarRefresh = Runnable { refreshViewerBar() }
+
+    /** Rebuilds the bar once, after the current batch of state changes. */
+    internal fun requestViewerBarRefresh() {
+        if (!::actionsBar.isInitialized) return
+        actionsBar.removeCallbacks(viewerBarRefresh)
+        actionsBar.post(viewerBarRefresh)
+    }
+
+    /** Reads a photo's location ahead, so "Exibir no mapa" is in the Menu when it applies. */
+    private fun prefetchImageMetadata(item: MediaItem?) {
+        if (item == null || !item.isImage() || imageMetadataCache.containsKey(item.uri.toString())) return
+        executor.execute {
+            val metadata = runCatching { metadataRepository.readImage(item.uri) }.getOrNull() ?: return@execute
+            runOnUiThread {
+                imageMetadataCache[item.uri.toString()] = metadata
+                if (!isFinishing && currentItem().uri == item.uri) requestViewerBarRefresh()
             }
         }
     }
@@ -1024,11 +976,13 @@ class DetailActivity : ComponentActivity() {
         imageInformationButton.visibility = photoVisibility
         textRecognitionController.detect(item?.takeIf { it.isImage() }?.let(::textSource))
         updateSeparateButton(item)
+        prefetchImageMetadata(item)
     }
 
     /** "Separar" sits in the bar of a video joined by the app, so the user does not have to look for it. */
     private fun updateSeparateButton(item: MediaItem?) {
         separateButton.visibility = View.GONE
+        requestViewerBarRefresh()
         if (item == null || !item.isVideo() || sourceAlbumKey == VirtualAlbumRules.TRASH_KEY) return
         val key = item.uri.toString()
         separableCache[key]?.let { separable ->
@@ -1039,7 +993,10 @@ class DetailActivity : ComponentActivity() {
             val separable = runCatching { MediaSplitRules.separable(MediaJoinExporter.readRecord(this, item.uri)) }.getOrDefault(false)
             runOnUiThread {
                 separableCache[key] = separable
-                if (!isFinishing && !isDestroyed && separable && currentItem().uri == item.uri) separateButton.visibility = View.VISIBLE
+                if (!isFinishing && !isDestroyed && separable && currentItem().uri == item.uri) {
+                    separateButton.visibility = View.VISIBLE
+                    requestViewerBarRefresh()
+                }
             }
         }
     }
@@ -1472,7 +1429,9 @@ class DetailActivity : ComponentActivity() {
             videoProgressRow.visibility = View.GONE
             timelineBinding.unbind()
             soundButton.visibility = View.GONE
+            requestViewerBarRefresh()
             cinemaButton.visibility = View.GONE
+            requestViewerBarRefresh()
             videoTrackController.unbind()
             activePage?.let { promoteImagePage(item, it) }
             updateMotionPhotoAction(item)
@@ -1607,14 +1566,19 @@ class DetailActivity : ComponentActivity() {
     private fun showVideo(item: MediaItem, page: FrameLayout) {
         scheduleTextDetection(null)
         updateSeparateButton(item)
+        prefetchImageMetadata(item)
         clearMotionPhoto()
         videoControls.visibility = View.VISIBLE
         timelineRow.visibility = View.VISIBLE
         videoProgressRow.visibility = View.VISIBLE
+        // The filmstrip opens by itself only when the user turned that on in Configurações.
+        if (GalleryPreferences.flag(this, GalleryPreferences.SHOW_VIDEO_TIMELINE)) timelineExpanded = true
         updateTimelineVisibility()
         videoProgressRow.findViewWithTag<View>("video_picture_in_picture")?.visibility = View.VISIBLE
         soundButton.visibility = View.VISIBLE
+        requestViewerBarRefresh()
         cinemaButton.visibility = View.VISIBLE
+        requestViewerBarRefresh()
         updateCinemaButton()
         updateSoundButton()
         val preview = ImageView(this).apply {
@@ -1829,7 +1793,9 @@ class DetailActivity : ComponentActivity() {
         videoProgressRow.visibility = View.GONE
         timelineBinding.unbind()
         soundButton.visibility = View.GONE
+        requestViewerBarRefresh()
         cinemaButton.visibility = View.GONE
+        requestViewerBarRefresh()
         videoTrackController.unbind()
         addImagePreviewToPage(item, page)
         promoteImagePage(item, page)
@@ -1859,8 +1825,9 @@ class DetailActivity : ComponentActivity() {
                 timelineRow.visibility = View.VISIBLE
                 videoProgressRow.visibility = View.VISIBLE
                 soundButton.visibility = View.VISIBLE
+                requestViewerBarRefresh()
                 videoProgressRow.findViewWithTag<View>("video_picture_in_picture")?.visibility = View.GONE
-                timelineExpanded = false
+                timelineExpanded = GalleryPreferences.flag(this, GalleryPreferences.SHOW_VIDEO_TIMELINE)
                 updateTimelineVisibility()
                 updateSoundButton()
                 updateSpeedButton()
@@ -1884,6 +1851,7 @@ class DetailActivity : ComponentActivity() {
             timelineRow.visibility = View.GONE
             videoProgressRow.visibility = View.GONE
             soundButton.visibility = View.GONE
+            requestViewerBarRefresh()
         }
         if (!::motionPhotoButton.isInitialized) return
         motionPhotoButton.isActivated = playing
@@ -1949,6 +1917,7 @@ class DetailActivity : ComponentActivity() {
         soundButton.setImageResource(if (videoMuted) R.drawable.ic_volume_off else R.drawable.ic_volume_on)
         soundButton.contentDescription = getString(if (videoMuted) R.string.msg_unmute else R.string.msg_mute)
         soundButton.alpha = if (videoMuted) 0.62f else 1f
+        requestViewerBarRefresh()
     }
 
     private fun toggleCinemaMode() {
@@ -1984,10 +1953,12 @@ class DetailActivity : ComponentActivity() {
             cinemaButton,
             getString(if (cinemaMode) R.string.viewer_cinema_active else R.string.viewer_cinema_inactive)
         )
+        requestViewerBarRefresh()
     }
 
     private fun animateCinemaModeTransition() {
         cinemaButton.isEnabled = false
+        requestViewerBarRefresh()
         handler.removeCallbacks(hideCinemaModeIndicator)
 
         cinemaModeIndicator.animate().cancel()
@@ -2039,6 +2010,7 @@ class DetailActivity : ComponentActivity() {
                 .start()
         }
         cinemaButton.isEnabled = true
+        requestViewerBarRefresh()
         handler.removeCallbacks(hideCinemaModeIndicator)
         handler.postDelayed(hideCinemaModeIndicator, CINEMA_MESSAGE_VISIBLE_MS)
     }
@@ -2478,7 +2450,7 @@ class DetailActivity : ComponentActivity() {
         }
     }
 
-    /** What the next press does: open, bring closer, or close at frame by frame. */
+    /** What the next press does: open, bring closer, or close. */
     private fun timelineButtonLabel(): Int = when {
         !timelineExpanded -> R.string.video_timeline_show
         videoTimeline.zoomLevel < VideoTimelineRules.ZOOM_LEVELS - 1 -> R.string.video_timeline_closer
@@ -2925,7 +2897,7 @@ class DetailActivity : ComponentActivity() {
         private const val STATE_CINEMA_MODE = "viewer_cinema_mode"
         private const val STATE_ORIENTATION_BEFORE_CINEMA = "viewer_orientation_before_cinema"
         private const val STATE_AUTOMATIC_CINEMA = "viewer_automatic_cinema"
-        private const val CINEMA_BUTTON_TAG = "viewer_cinema_mode_button"
+        internal const val VIEWER_MENU_TAG = "viewer_menu"
         internal const val SEPARATE_BUTTON_TAG = "viewer_separate"
         private const val CINEMA_TRANSITION_TAG = "viewer_cinema_transition_message"
         private const val CINEMA_INDICATOR_HIDE_MS = 650L

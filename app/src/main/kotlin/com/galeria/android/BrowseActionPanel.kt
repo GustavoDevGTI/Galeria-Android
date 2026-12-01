@@ -51,6 +51,11 @@ internal class BrowseActionPanel(
 
     fun show() {
         if (overlay != null) return
+        // Several panels can share one bar (the viewer has one per kind of media): the open one
+        // takes the shortcuts' long press.
+        bar.onShortcutLongPress = { action, view ->
+            if (overlay != null) startDrag(view, DragItem(action.id, fromBar = true)) else false
+        }
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         // The overlay ends where the bar starts, so the bar keeps receiving drops.
         val rootLocation = IntArray(2).also(root::getLocationInWindow)
@@ -99,6 +104,12 @@ internal class BrowseActionPanel(
         }
         card.alpha = 0f
         card.post { if (overlay === frame) Ui.emergeFrom(card, origin?.x, origin?.y) }
+    }
+
+    /** Options that became available (or not) while the panel is open show up in place. */
+    fun refresh() {
+        if (overlay == null || drag != null) return
+        fillGrid()
     }
 
     /** The "Menu" button opens the panel, or closes it when it is already open. */

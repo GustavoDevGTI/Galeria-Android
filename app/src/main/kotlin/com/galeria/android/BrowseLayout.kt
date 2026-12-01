@@ -10,6 +10,8 @@ internal data class BrowseAction(
     val description: String = label,
     val enabled: Boolean = true,
     val selected: Boolean = false,
+    /** Spoken state of a toggle (for example "Ativado"), when the icon alone shows it. */
+    val state: String? = null,
     val run: () -> Unit
 )
 

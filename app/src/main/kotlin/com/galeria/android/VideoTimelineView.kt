@@ -74,7 +74,7 @@ internal class VideoTimelineView(context: Context) : View(context) {
         color = 0xFF101214.toInt(); strokeWidth = dp(2).toFloat(); strokeCap = Paint.Cap.ROUND
     }
     private val cellWidth get() = dp(54).toFloat()
-    /** 0 overview of the whole video, 1 one second per picture, 2 frame by frame. */
+    /** 0 overview of the whole video, 1 one second per picture. */
     var zoomLevel = 0
         private set
     internal val intervalMs: Long

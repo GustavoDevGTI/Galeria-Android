@@ -14,7 +14,9 @@ internal class GalleryBrowseBar(
     bottomInset: Int = 0,
     barTag: String = "gallery_browse_bar",
     private val actionPrefix: String = "browse_",
-    private val menuTag: String = MENU_TAG
+    private val menuTag: String = MENU_TAG,
+    /** Over a photo or video (the viewer): no background, white icons and labels. */
+    private val overlay: Boolean = false
 ) : LinearLayout(context) {
     private val dock = Ui.selectionActionDock(context)
 
@@ -45,6 +47,7 @@ internal class GalleryBrowseBar(
                 isEnabled = action.enabled
                 alpha = if (action.enabled) 1f else 0.4f
                 isSelected = action.selected
+                action.state?.let { androidx.core.view.ViewCompat.setStateDescription(this, it) }
                 setOnLongClickListener { view -> onShortcutLongPress?.invoke(action, view) == true }
                 Ui.addSelectionActionToDock(dock, this)
                 circleFeedback(this)
@@ -79,8 +82,22 @@ internal class GalleryBrowseBar(
     }
 
     fun restyle() {
-        setBackgroundColor(Ui.surface(context))
+        setBackgroundColor(if (overlay) android.graphics.Color.TRANSPARENT else Ui.surface(context))
         Ui.restyleSelectionActionDock(dock)
+        if (overlay) {
+            dock.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            viewsById().values.forEach { button ->
+                button.background = Ui.actionFeedback(context, android.graphics.Color.WHITE)
+                (button as? ViewGroup)?.let { group ->
+                    (0 until group.childCount).map(group::getChildAt).forEach { child ->
+                        when (child) {
+                            is android.widget.ImageView -> child.imageTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+                            is android.widget.TextView -> child.setTextColor(android.graphics.Color.WHITE)
+                        }
+                    }
+                }
+            }
+        }
         viewsById().forEach { (id, view) -> if (id != MENU_ID) circleFeedback(view) }
     }
 
@@ -91,7 +108,7 @@ internal class GalleryBrowseBar(
     private fun circleFeedback(button: View) {
         val group = button as? ViewGroup ?: return
         val icon = (0 until group.childCount).map(group::getChildAt).firstOrNull { it is android.widget.ImageView } ?: return
-        val color = (Ui.text(context) and 0x00FFFFFF) or 0x24000000
+        val color = ((if (overlay) android.graphics.Color.WHITE else Ui.text(context)) and 0x00FFFFFF) or 0x24000000
         button.background = null
         // A borderless ripple: a circle centred on the icon, a little larger than it.
         icon.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(color), null, null)

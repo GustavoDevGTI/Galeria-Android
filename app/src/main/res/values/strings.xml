@@ -850,4 +850,7 @@
     <string name="shortcut_failed">This home screen does not accept shortcuts</string>
     <string name="fix_date_none">No other date found in these files</string>
     <string name="fix_date_done">Dates fixed: %1$d</string>
+    <string name="action_viewer_menu">Media menu</string>
+    <string name="settings_show_video_timeline">Show the timeline in videos</string>
+    <string name="settings_show_video_timeline_hint">Opens every video with the timeline. Off, it appears only from its button.</string>
 </resources>

@@ -22,6 +22,8 @@ import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import org.hamcrest.Matchers.startsWith
+import org.hamcrest.Matchers.`is`
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -72,7 +74,9 @@ class VideoEditInstrumentedTest {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }).use {
                 // Editing a video opens the same editor used to join media, with this one video.
-                onView(withContentDescription("Editar")).perform(clickClickableAncestor())
+                // For a video, "Editar" is an icon in the viewer's Menu.
+                onView(withContentDescription(R.string.action_viewer_menu)).perform(clickClickableAncestor())
+                onView(withTagValue(`is`("browse_panel_edit"))).perform(clickClickableAncestor())
                 waitFor { onView(withContentDescription(R.string.join_split)).check(matches(isDisplayed())) }
                 onView(withContentDescription(R.string.join_timeline)).check(matches(isDisplayed()))
                 onView(withContentDescription(R.string.join_strip)).check(matches(isDisplayed()))
@@ -169,7 +173,9 @@ class VideoEditInstrumentedTest {
                 putExtra("album_key", "Movies/GaleriaEditorTest/")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }).use {
-                onView(withContentDescription("Editar")).perform(clickClickableAncestor())
+                // For a video, "Editar" is an icon in the viewer's Menu.
+                onView(withContentDescription(R.string.action_viewer_menu)).perform(clickClickableAncestor())
+                onView(withTagValue(`is`("browse_panel_edit"))).perform(clickClickableAncestor())
                 waitFor { onView(withContentDescription(R.string.join_quality)).check(matches(withText("Nativa"))) }
                 onView(withContentDescription(R.string.join_quality)).perform(click())
                 // Choices read by name alone with the estimate; sizes as big as the video are not offered.

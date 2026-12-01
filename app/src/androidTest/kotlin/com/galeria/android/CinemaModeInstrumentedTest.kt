@@ -9,8 +9,6 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.View
-import android.view.MotionEvent
-import android.view.inspector.WindowInspector
 import androidx.media3.ui.PlayerView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.core.view.ViewCompat
@@ -22,13 +20,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.action.ViewActions.click
-import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isSelected
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withText
-import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import org.hamcrest.Matchers.`is`
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -111,9 +109,10 @@ class CinemaModeInstrumentedTest {
                 assertSame("A troca de modo não deve recriar o player.", playerBefore, playerAfter)
             }
 
-            clickMoreAndRequirePopup(scenario)
-            onView(withText("Trilha de áudio")).inRoot(isPlatformPopup()).perform(scrollTo()).check(matches(isDisplayed()))
-            onView(withText("Legenda")).inRoot(isPlatformPopup()).perform(scrollTo()).check(matches(isDisplayed()))
+            // In cinema mode the Menu offers the audio track and subtitles, as icons.
+            openViewerMenuAndRequirePanel(scenario)
+            onView(withTagValue(`is`("browse_panel_audio_track"))).check(matches(isDisplayed()))
+            onView(withTagValue(`is`("browse_panel_subtitles"))).check(matches(isDisplayed()))
             pressBack()
             waitForSystemBars(scenario, visible = false)
             scenario.onActivity { activity ->
@@ -273,35 +272,19 @@ class CinemaModeInstrumentedTest {
             }
     }
 
-    private fun clickMoreAndRequirePopup(scenario: ActivityScenario<DetailActivity>) {
+    private fun openViewerMenuAndRequirePanel(scenario: ActivityScenario<DetailActivity>) {
         // View focus/layout do not prove Android's input transition is finished.
         // Keep a real injected click, without retrying or calling performClick.
         awaitAndroidInputReady()
-        val actions = arrayListOf<Int>()
-        var bounds = ""
-        scenario.onActivity { activity ->
-            val more = descendants(activity.window.decorView).first { it.contentDescription == "Mais opções" }
-            val location = IntArray(2).also(more::getLocationOnScreen)
-            bounds = "${location.toList()}, ${more.width}x${more.height}"
-            more.setOnTouchListener { _, event -> actions.add(event.actionMasked); false }
-        }
-        try { onView(withContentDescription("Mais opções")).perform(click()) }
-        finally {
-            scenario.onActivity { activity ->
-                descendants(activity.window.decorView).first { it.contentDescription == "Mais opções" }.setOnTouchListener(null)
-            }
-        }
+        onView(withContentDescription(R.string.action_viewer_menu)).perform(click())
         val deadline = SystemClock.uptimeMillis() + 5_000L
-        var popup = false
+        var shown = false
         do {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                popup = WindowInspector.getGlobalWindowViews().any { it.javaClass.name.endsWith("PopupDecorView") }
-            }
-            if (popup) break
+            scenario.onActivity { activity -> shown = activity.window.decorView.findViewWithTag<View>("browse_panel")?.isShown == true }
+            if (shown) break
             SystemClock.sleep(50L)
         } while (SystemClock.uptimeMillis() < deadline)
-        assertTrue("O toque deve alcançar o botão: actions=$actions; bounds=$bounds", actions.contains(MotionEvent.ACTION_DOWN) && actions.contains(MotionEvent.ACTION_UP))
-        assertTrue("Um único toque deve abrir o menu de cinema: actions=$actions; bounds=$bounds", popup)
+        assertTrue("Um único toque deve abrir o Menu da mídia", shown)
     }
 
     private fun waitForOrientation(scenario: ActivityScenario<DetailActivity>, expected: Int) {

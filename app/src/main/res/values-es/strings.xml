@@ -791,4 +791,7 @@
     <string name="shortcut_failed">Esta pantalla de inicio no acepta accesos directos</string>
     <string name="fix_date_none">No se encontró otra fecha en estos archivos</string>
     <string name="fix_date_done">Fechas corregidas: %1$d</string>
+    <string name="action_viewer_menu">Menú del medio</string>
+    <string name="settings_show_video_timeline">Mostrar la línea de tiempo en los videos</string>
+    <string name="settings_show_video_timeline_hint">Abre cada video con la línea de tiempo. Desactivada, aparece solo con su botón.</string>
 </resources>

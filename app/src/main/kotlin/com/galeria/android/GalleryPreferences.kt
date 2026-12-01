@@ -59,6 +59,8 @@ internal object GalleryPreferences {
     const val AUTOPLAY_VIDEOS = "autoplay_videos"
     const val REMEMBER_VIDEO_POSITION = "remember_video_position"
     const val LOOP_VIDEOS = "loop_videos"
+    /** Opens every video with the filmstrip; otherwise it appears only from its button. */
+    const val SHOW_VIDEO_TIMELINE = "show_video_timeline"
     /** Back with a playing video turns it into the floating thumbnail instead of closing it. */
     const val AUTO_PICTURE_IN_PICTURE = "auto_picture_in_picture"
     /** Keeps joining media after the editor closes, with a notification. */

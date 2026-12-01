@@ -20,6 +20,8 @@ import androidx.test.espresso.matcher.ViewMatchers.isClickable
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.espresso.matcher.ViewMatchers.withTagValue
+import org.hamcrest.Matchers.`is`
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -65,22 +67,27 @@ class ImageMenuInstrumentedTest {
             }
 
             ActivityScenario.launch<DetailActivity>(intent).use {
-                onView(withContentDescription("Mais opções")).perform(clickClickableAncestor())
+                // The old three-dot options are icons in the bottom bar's Menu.
+                onView(withContentDescription(R.string.action_more_options)).check(doesNotExist())
+                onView(withContentDescription(R.string.action_viewer_menu)).perform(clickClickableAncestor())
                 waitUntilDisplayed(ViewerMenuRules.RENAME)
                 onView(withText(ViewerMenuRules.OPEN_WITH)).check(matches(isDisplayed()))
-                onView(withText(ViewerMenuRules.INFORMATION)).check(matches(isDisplayed()))
-                onView(withText(ViewerMenuRules.RECOGNIZE_TEXT)).check(matches(isDisplayed()))
-                onView(withText(ViewerMenuRules.PRESENTATION)).perform(androidx.test.espresso.action.ViewActions.scrollTo()).check(matches(isDisplayed()))
+                // Reading the text sits where the three dots were.
+                onView(withTagValue(`is`("ocr_text_action"))).check(matches(isDisplayed()))
+                // The panel grows out of the Menu button: wait for it to settle instead of scrolling mid-animation.
+                waitUntilDisplayed(ViewerMenuRules.PRESENTATION)
                 onView(withText(ViewerMenuRules.ENABLE_LOOP)).check(doesNotExist())
                 onView(withText(ViewerMenuRules.SHOW_ON_MAP)).check(doesNotExist())
+                androidx.test.espresso.Espresso.pressBack()
 
-                onView(withText(ViewerMenuRules.INFORMATION)).perform(androidx.test.espresso.action.ViewActions.scrollTo(), clickClickableAncestor())
+                // "Informações" is one of the photo's four shortcuts.
+                onView(withTagValue(`is`("viewer_information"))).perform(clickClickableAncestor())
                 waitUntilDisplayedInDialog("Informações da imagem")
                 onView(withText("Resolução")).inRoot(isDialog()).check(matches(isDisplayed()))
                 onView(withText("1 × 1")).inRoot(isDialog()).check(matches(isDisplayed()))
                 onView(withText("Fechar")).inRoot(isDialog()).perform(clickClickableAncestor())
 
-                onView(withContentDescription("Mais opções")).perform(clickClickableAncestor())
+                onView(withContentDescription(R.string.action_viewer_menu)).perform(clickClickableAncestor())
                 waitUntilDisplayed(ViewerMenuRules.RENAME)
                 onView(withText(ViewerMenuRules.RENAME)).perform(clickClickableAncestor())
                 waitUntilDisplayedInDialog("Renomear imagem")
@@ -90,7 +97,7 @@ class ImageMenuInstrumentedTest {
                 onView(allOf(withText("Renomear"), isClickable())).inRoot(isDialog()).perform(clickClickableAncestor())
                 waitUntilDisplayed("imagem-renomeada.png")
 
-                onView(withContentDescription("Mais opções")).perform(clickClickableAncestor())
+                onView(withContentDescription(R.string.action_viewer_menu)).perform(clickClickableAncestor())
                 waitUntilDisplayed(ViewerMenuRules.PRESENTATION)
                 onView(withText(ViewerMenuRules.PRESENTATION)).perform(clickClickableAncestor())
                 waitUntilTitleChanges(secondName)

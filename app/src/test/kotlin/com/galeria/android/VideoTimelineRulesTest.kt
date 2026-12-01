@@ -14,7 +14,7 @@ class VideoTimelineRulesTest {
         assertEquals(null, VideoTimelineRules.selectedRange(0, 0, 0))
         assertEquals(null, VideoTimelineRules.selectedRange(0, 1, 1))
     }
-    @Test fun theStripOpensAsAnOverviewAndTwoPressesReachFrameByFrame() {
+    @Test fun theStripOpensAsAnOverviewAndOnePressBringsItCloser() {
         // A one-minute video on a strip about 8 pictures wide: the overview fits it in about one width.
         val overview = VideoTimelineRules.zoomInterval(0, 60_000L, 432, 54f)
         assertEquals(10_000L, overview)
@@ -22,10 +22,12 @@ class VideoTimelineRulesTest {
         // A short video never goes below one second per picture in the overview.
         assertEquals(1_000L, VideoTimelineRules.zoomInterval(0, 3_000L, 432, 54f))
         assertEquals(1_000L, VideoTimelineRules.zoomInterval(1, 60_000L, 432, 54f))
-        assertEquals(VideoTimelineRules.FRAME_BY_FRAME_MS, VideoTimelineRules.zoomInterval(2, 60_000L, 432, 54f))
-        assertEquals(VideoTimelineRules.FRAME_BY_FRAME_MS, VideoTimelineRules.zoomInterval(9, 60_000L, 432, 54f))
+        // There is no frame-by-frame level: anything past the first press stays at one second.
+        assertEquals(2, VideoTimelineRules.ZOOM_LEVELS)
+        assertEquals(1_000L, VideoTimelineRules.zoomInterval(2, 60_000L, 432, 54f))
+        assertEquals(1_000L, VideoTimelineRules.zoomInterval(9, 60_000L, 432, 54f))
         // Dragging one picture moves by that level's step.
-        assertEquals(10_033L, VideoTimelineRules.positionAfterDrag(10_000L, 54f, 54f, 60_000L, VideoTimelineRules.FRAME_BY_FRAME_MS))
+        assertEquals(11_000L, VideoTimelineRules.positionAfterDrag(10_000L, 54f, 54f, 60_000L, VideoTimelineRules.FRAME_INTERVAL_MS))
         assertEquals(20_000L, VideoTimelineRules.positionAfterDrag(10_000L, 54f, 54f, 60_000L, overview))
     }
 

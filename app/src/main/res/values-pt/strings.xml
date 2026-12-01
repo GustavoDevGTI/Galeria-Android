@@ -783,4 +783,7 @@
     <string name="shortcut_failed">Esta tela inicial não aceita atalhos</string>
     <string name="fix_date_none">Nenhuma outra data encontrada nesses arquivos</string>
     <string name="fix_date_done">Datas corrigidas: %1$d</string>
+    <string name="action_viewer_menu">Menu da mídia</string>
+    <string name="settings_show_video_timeline">Mostrar linha do tempo nos vídeos</string>
+    <string name="settings_show_video_timeline_hint">Abre todo vídeo já com a linha do tempo. Desligada, ela aparece só pelo botão da linha do tempo.</string>
 </resources>

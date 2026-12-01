@@ -197,7 +197,9 @@ class MotionPhotoInstrumentedTest {
                 val overlayPosition = IntArray(2).also(overlay::getLocationOnScreen)
                 val barPosition = IntArray(2).also(bar::getLocationOnScreen)
                 assertTrue(overlayPosition[1] + overlay.height <= barPosition[1])
-                assertEquals(5, (0 until bar.childCount).count { bar.getChildAt(it).visibility == android.view.View.VISIBLE })
+                // Four shortcuts and the Menu, like the other screens.
+                val dock = bar.getChildAt(0) as android.view.ViewGroup
+                assertEquals(5, (0 until dock.childCount).count { dock.getChildAt(it).visibility == android.view.View.VISIBLE })
             }
             fun awaitMotionControls(visible: Boolean) {
                 val deadline = SystemClock.uptimeMillis() + 6_000L

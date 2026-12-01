@@ -67,7 +67,7 @@ class VideoTimelineInstrumentedTest {
         }
     }
 
-    @Test fun touchingThePlaybackBarOpensTheFilmstripWithoutReplacingThePlayer() {
+    @Test fun touchingThePlaybackBarSeeksWithoutOpeningTheFilmstrip() {
         val file = sample()
         try {
             ActivityScenario.launch<DetailActivity>(intent(file)).use { scenario ->
@@ -86,10 +86,13 @@ class VideoTimelineInstrumentedTest {
                         }
                     }
                 }
-                await { var open = false; scenario.onActivity {
-                    open = it.window.decorView.findViewWithTag<VideoTimelineView>("video_timeline").isShown
-                }; open }
+                // The touch moves the video to the middle; the filmstrip opens only from its own button.
+                await { var moved = false; scenario.onActivity {
+                    moved = abs(original!!.currentPosition - original!!.duration / 2) < original!!.duration / 10 + 100L
+                }; moved }
                 scenario.onActivity {
+                    assertEquals("Tocar na barra não abre a linha do tempo", View.GONE,
+                        it.window.decorView.findViewWithTag<VideoTimelineView>("video_timeline").visibility)
                     assertSame(original, it.window.decorView.findViewWithTag<PlayerView>("detail_video_player").player)
                     assertFalse(original!!.playWhenReady)
                 }
@@ -97,7 +100,7 @@ class VideoTimelineInstrumentedTest {
         } finally { file.delete() }
     }
 
-    @Test fun tappingTheStripZoomsAroundTheChosenFrameAndStopsAtFrameByFrame() {
+    @Test fun tappingTheStripZoomsOnceAroundTheChosenMoment() {
         withCommandFixture { scenario ->
             var tapped = 0L
             scenario.onActivity { activity ->
@@ -110,7 +113,7 @@ class VideoTimelineInstrumentedTest {
                     val down = SystemClock.uptimeMillis()
                     touchTimeline(activity, down, MotionEvent.ACTION_DOWN, 0.5f)
                     touchTimeline(activity, down, MotionEvent.ACTION_UP, 0.5f)
-                    assertEquals(minOf(it + 1, 2), strip.zoomLevel)
+                    assertEquals(minOf(it + 1, 1), strip.zoomLevel)
                     assertTrue(abs(strip.positionMs - tapped) <= 1L)
                     assertFalse(player.playWhenReady)
                 }
@@ -486,18 +489,43 @@ class VideoTimelineInstrumentedTest {
                     strip.update(3_600_000L, 7_200_000L)
                     strip.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
                     assertEquals(3_601_000L, selected)
-                    // Closest level: one picture is one frame.
+                    // There is no closer level: asking for one keeps a second per picture.
                     strip.setZoomLevel(2)
-                    strip.update(3_600_000L, 7_200_000L)
-                    MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, strip.width * 0.5f, 60f, 0).let {
-                        strip.dispatchTouchEvent(it); it.recycle()
-                    }
-                    MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_MOVE, strip.width * 0.5f - Ui.dp(context, 54), 60f, 0).let {
-                        strip.dispatchTouchEvent(it); it.recycle()
-                    }
-                    assertEquals(3_600_000L + VideoTimelineRules.FRAME_BY_FRAME_MS, selected)
-                    strip.cancelGesture()
+                    assertEquals(1, strip.zoomLevel)
                 }
+        }
+    }
+
+    @Test fun theFilmstripOpensByItselfOnlyWhenTurnedOnInTheSettings() {
+        val prefs = context.getSharedPreferences(Ui.PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.contains(GalleryPreferences.SHOW_VIDEO_TIMELINE)
+        val previous = prefs.getBoolean(GalleryPreferences.SHOW_VIDEO_TIMELINE, false)
+        val file = sample()
+        try {
+            for (enabled in listOf(false, true)) {
+                prefs.edit().putBoolean(GalleryPreferences.SHOW_VIDEO_TIMELINE, enabled).commit()
+                ActivityScenario.launch<DetailActivity>(intent(file)).use { scenario ->
+                    await {
+                        var ready = false
+                        scenario.onActivity { ready = it.window.decorView.findViewWithTag<SeekBar>("video_progress").isEnabled }
+                        ready
+                    }
+                    await({ "ligada=$enabled" }) {
+                        var expected = false
+                        scenario.onActivity {
+                            val strip = it.window.decorView.findViewWithTag<VideoTimelineView>("video_timeline")
+                            expected = if (enabled) strip.visibility == View.VISIBLE || strip.expansionState == VideoTimelineView.ExpansionState.LOADING
+                                else strip.visibility == View.GONE
+                        }
+                        expected
+                    }
+                }
+            }
+        } finally {
+            prefs.edit().apply {
+                if (saved) putBoolean(GalleryPreferences.SHOW_VIDEO_TIMELINE, previous) else remove(GalleryPreferences.SHOW_VIDEO_TIMELINE)
+            }.commit()
+            file.delete()
         }
     }
 
@@ -539,15 +567,16 @@ class VideoTimelineInstrumentedTest {
                     val strip = activity.window.decorView.findViewWithTag<VideoTimelineView>("video_timeline")
                     assertEquals("A preparação ocorre antes da abertura", View.GONE, strip.visibility)
                     assertTrue("O trecho visível já deve estar preenchido", strip.isPrepared)
+                    // Tapping the playback bar only seeks: the filmstrip opens from its own button.
+                    activity.window.decorView.findViewWithTag<SeekBar>("video_progress").performClick()
+                    assertEquals("Tocar na barra não abre a linha do tempo", View.GONE, strip.visibility)
                     toggle.performClick()
                     assertEquals(View.VISIBLE, strip.visibility)
                     assertTrue(activity.window.decorView.findViewWithTag<SeekBar>("video_progress").isShown)
-                    // Two more presses bring it closer, down to frame by frame; the next one closes it.
+                    // One more press brings it closer (a second per picture); the next one closes it.
                     assertEquals(0, strip.zoomLevel)
                     toggle.performClick()
                     assertEquals(1, strip.zoomLevel)
-                    toggle.performClick()
-                    assertEquals(2, strip.zoomLevel)
                     assertEquals(View.VISIBLE, strip.visibility)
                     toggle.performClick()
                     assertEquals(View.GONE, strip.visibility)

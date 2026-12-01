@@ -29,17 +29,15 @@ internal object VideoTimelineRules {
     }
 
     const val FRAME_INTERVAL_MS = 1000L
-    /** Closest level: about one frame of a 30 fps video per cell. */
-    const val FRAME_BY_FRAME_MS = 33L
-    /** Overview, one second per cell, frame by frame. */
-    const val ZOOM_LEVELS = 3
+    /** The overview and one closer level (one second per cell): no frame by frame. */
+    const val ZOOM_LEVELS = 2
     /** Overview steps: round values, so neighbouring pictures sit at clean times. */
     private val OVERVIEW_STEPS = longArrayOf(1_000L, 2_000L, 5_000L, 10_000L, 15_000L, 30_000L, 60_000L,
         120_000L, 300_000L, 600_000L, 900_000L, 1_800_000L, 3_600_000L)
 
     /**
      * Video per cell at [level]: 0 shows the whole video across the strip with few pictures (quick
-     * to load), 1 one second per cell, 2 frame by frame.
+     * to load), 1 one second per cell.
      */
     fun zoomInterval(level: Int, durationMs: Long, width: Int, cellWidth: Float): Long = when (level.coerceIn(0, ZOOM_LEVELS - 1)) {
         0 -> {
@@ -47,8 +45,7 @@ internal object VideoTimelineRules {
             val wanted = (durationMs / cells).toLong()
             OVERVIEW_STEPS.firstOrNull { it >= wanted } ?: OVERVIEW_STEPS.last()
         }
-        1 -> FRAME_INTERVAL_MS
-        else -> FRAME_BY_FRAME_MS
+        else -> FRAME_INTERVAL_MS
     }
 
     fun frameCount(durationMs: Long, intervalMs: Long = FRAME_INTERVAL_MS): Long =

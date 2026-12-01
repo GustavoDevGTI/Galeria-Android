@@ -118,12 +118,9 @@ class MediaSplitInstrumentedTest {
             putExtra("name", name(joined))
         }
         ActivityScenario.launch<DetailActivity>(intent).use { scenario ->
-            // The joined video shows "Separar" in its own bar, not only in the menu.
-            awaitView { onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).check(matches(isDisplayed())) }
-            onView(withContentDescription(R.string.action_more_options)).perform(clickClickableAncestor())
-            awaitView { onView(withText(R.string.action_separate)).check(matches(isDisplayed())) }
+            // The joined video offers "Separar" as an icon in the viewer's Menu.
+            openSeparateFromTheMenu()
             // No question and no editor: the work starts at once, with only a progress bar.
-            onView(withText(R.string.action_separate)).perform(clickClickableAncestor())
             val deadline = SystemClock.uptimeMillis() + 30_000L
             while (scenario.state != Lifecycle.State.DESTROYED && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(200L)
             assertEquals("O visualizador sai do vídeo juntado", Lifecycle.State.DESTROYED, scenario.state)
@@ -148,8 +145,7 @@ class MediaSplitInstrumentedTest {
         MediaSplitJobs.testGate = gate
         try {
             ActivityScenario.launch<DetailActivity>(intent).use { scenario ->
-                awaitView { onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).check(matches(isDisplayed())) }
-                onView(withTagValue(`is`(DetailActivity.SEPARATE_BUTTON_TAG))).perform(clickClickableAncestor())
+                openSeparateFromTheMenu()
                 // Only a progress bar, with "Segundo plano" to hide it; the work goes on.
                 awaitView { onView(withTagValue(`is`(SplitProgressHost.TAG))).check(matches(isDisplayed())) }
                 onView(withTagValue(`is`("split_progress_bar"))).check(matches(isDisplayed()))
@@ -168,6 +164,14 @@ class MediaSplitInstrumentedTest {
         assertEquals(1, trashedFlag(joined))
         val written = newVideosIn(folder).also { created += it }
         assertEquals("Os dois trechos voltam como vídeos novos", 2, written.size)
+    }
+
+    /** Opens the viewer's Menu and taps "Separar" among its icons. */
+    private fun openSeparateFromTheMenu() {
+        awaitView { onView(withTagValue(`is`(DetailActivity.VIEWER_MENU_TAG))).check(matches(isDisplayed())) }
+        onView(withTagValue(`is`(DetailActivity.VIEWER_MENU_TAG))).perform(clickClickableAncestor())
+        awaitView { onView(withTagValue(`is`("browse_panel_separate"))).check(matches(isDisplayed())) }
+        onView(withTagValue(`is`("browse_panel_separate"))).perform(clickClickableAncestor())
     }
 
     private fun newVideosIn(folder: String): List<Uri> {
