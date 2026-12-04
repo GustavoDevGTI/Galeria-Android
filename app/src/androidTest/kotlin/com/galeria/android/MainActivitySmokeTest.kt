@@ -53,17 +53,18 @@ class MainActivitySmokeTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             onView(withContentDescription(R.string.action_menu)).perform(click())
             onView(withText("Criar nova pasta")).perform(clickClickableAncestor())
-            // Storage choice, path, folder list, name and actions share one window.
+            // One simple window: the name first, then where it goes and the folders there.
+            // With no card in the device there is no storage choice to make.
             waitForView {
-                onView(withText("Armazenamento interno")).inRoot(isDialog()).check(matches(isDisplayed()))
-                onView(withText("Cartão SD")).inRoot(isDialog()).check(matches(isDisplayed()))
-                onView(withText("Raiz do armazenamento")).inRoot(isDialog()).check(matches(isDisplayed()))
+                onView(withText("Salvar em")).inRoot(isDialog()).check(matches(isDisplayed()))
+                onView(withText("Armazenamento interno")).inRoot(isDialog()).check(matches(withTagValue(org.hamcrest.Matchers.equalTo<Any>("folder_creation_path"))))
+                onView(withText("Cartão SD")).inRoot(isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist())
                 onView(withHint("Nome da pasta")).inRoot(isDialog()).check(matches(isDisplayed()))
                 onView(withText("Criar")).inRoot(isDialog()).check(matches(isDisplayed()))
             }
             // Opening a folder from the list goes inside it, and the path follows.
             onView(withText("DCIM")).inRoot(isDialog()).perform(click())
-            waitForView { onView(withText("DCIM")).inRoot(isDialog()).check(matches(withTagValue(org.hamcrest.Matchers.equalTo<Any>("folder_creation_path")))) }
+            waitForView { onView(withText("Armazenamento interno › DCIM")).inRoot(isDialog()).check(matches(withTagValue(org.hamcrest.Matchers.equalTo<Any>("folder_creation_path")))) }
             onView(withText("Cancelar")).inRoot(isDialog()).perform(click())
         }
     }

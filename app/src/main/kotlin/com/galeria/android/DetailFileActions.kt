@@ -278,6 +278,11 @@ internal fun DetailActivity.setCurrentAsWallpaper() {
         return
     }
     val item = currentItem()
+    // Android's "Definir como" sheet; setting the wallpaper directly is only the last resort.
+    SetAsChooser.open(this, item.uri, item.mimeType) { setWallpaperDirectly(item) }
+}
+
+private fun DetailActivity.setWallpaperDirectly(item: MediaItem) {
     executor.execute {
         try {
             val bitmap = decodeBitmap(item.uri, 2600)

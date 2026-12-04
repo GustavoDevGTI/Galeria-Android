@@ -853,4 +853,5 @@
     <string name="action_viewer_menu">Media menu</string>
     <string name="settings_show_video_timeline">Show the timeline in videos</string>
     <string name="settings_show_video_timeline_hint">Opens every video with the timeline. Off, it appears only from its button.</string>
+    <string name="folder_save_in">Save in</string>
 </resources>

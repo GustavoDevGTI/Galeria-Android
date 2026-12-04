@@ -290,14 +290,7 @@ internal fun AlbumMediaActivity.setSelectedAs() {
         Ui.toast(this, getString(R.string.msg_images_only))
         return
     }
-    val attach = Intent(Intent.ACTION_ATTACH_DATA).apply {
-        setDataAndType(item.uri, item.mimeType.ifEmpty { "image/*" })
-        putExtra("mimeType", item.mimeType)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    try {
-        startActivity(Intent.createChooser(attach, getString(R.string.viewer_menu_set_as)))
-    } catch (_: ActivityNotFoundException) {
+    SetAsChooser.open(this, item.uri, item.mimeType) {
         runCatching { WallpaperManager.getInstance(this).getCropAndSetWallpaperIntent(item.uri) }.getOrNull()
             ?.let(::startActivity) ?: Ui.toast(this, getString(R.string.msg_no_compatible_app))
     }

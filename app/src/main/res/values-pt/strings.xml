@@ -786,4 +786,5 @@
     <string name="action_viewer_menu">Menu da mídia</string>
     <string name="settings_show_video_timeline">Mostrar linha do tempo nos vídeos</string>
     <string name="settings_show_video_timeline_hint">Abre todo vídeo já com a linha do tempo. Desligada, ela aparece só pelo botão da linha do tempo.</string>
+    <string name="folder_save_in">Salvar em</string>
 </resources>

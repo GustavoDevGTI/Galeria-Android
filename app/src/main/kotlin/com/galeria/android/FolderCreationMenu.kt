@@ -26,8 +26,8 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * "Criar nova pasta": one centred window in the app's dialog style. It shows the storage choice
- * side by side, the current path with a step back, the folders inside it, the name field and
+ * "Criar nova pasta": one centred window in the app's dialog style: the name first, then where it goes
+ * (the storage only when there is a card, the path with a step back and the folders inside it) and
  * Cancelar/Criar. Opened from "Mover" it only offers the internal storage, where moves go.
  */
 class FolderCreationMenu(
@@ -56,44 +56,67 @@ class FolderCreationMenu(
         } else location.root
         var requestVersion = 0
         val folders = ArrayList<File>()
+        lateinit var refresh: () -> Unit
 
         val body = Ui.themedDialogBody(activity, activity.getString(R.string.action_create_folder), null)
 
-        // Storage, side by side; the SD card stays visible but disabled when none is mounted.
-        val storageRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), 0, dp(14), dp(6))
+        // 1. The name comes first: it is what the window is for.
+        val input = EditText(activity).apply {
+            setSingleLine(true)
+            hint = activity.getString(R.string.folder_name)
+            textSize = 16f
+            setTextColor(Ui.menuText(activity))
+            setHintTextColor((Ui.menuText(activity) and 0x00FFFFFF) or 0x99000000.toInt())
+            background = Ui.rounded(Ui.menuOptionSurface(activity), 14, activity)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_folder_add, 0, 0, 0)
+            compoundDrawablePadding = dp(10)
+            compoundDrawableTintList = ColorStateList.valueOf(Ui.menuText(activity))
+            setPadding(dp(14), 0, dp(14), 0)
+            tag = "folder_creation_name"
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         }
-        val chips = ArrayList<Pair<StorageLocation?, TextView>>()
-        lateinit var refresh: () -> Unit
+        body.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
+            marginStart = dp(14)
+            marginEnd = dp(14)
+            bottomMargin = dp(14)
+        })
+
+        // 2. Where it goes: one line, starting at the storage, with a step back.
+        body.addView(TextView(activity).apply {
+            text = activity.getString(R.string.folder_save_in)
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(Ui.menuText(activity))
+            alpha = 0.7f
+            setPadding(dp(18), 0, dp(18), dp(4))
+        }, matchWrap())
+
+        // The storage choice appears only when there is a card to choose.
+        val chips = ArrayList<Pair<StorageLocation, TextView>>()
         fun styleChips() {
             chips.forEach { (chipLocation, chip) ->
                 val selected = chipLocation == location
                 chip.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                chip.background = pill(if (selected) Ui.menuHighlightSurface(activity) else Ui.menuOptionSurface(activity))
+                chip.background = ripple(if (selected) Ui.menuHighlightSurface(activity) else Color.TRANSPARENT, 18)
                 chip.isSelected = selected
             }
         }
-        fun addChip(chipLocation: StorageLocation?, label: String) {
-            val chip = TextView(activity).apply {
-                text = label
-                textSize = 14f
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Ui.menuText(activity))
-                setPadding(dp(10), 0, dp(10), 0)
-                isClickable = true
-                isFocusable = true
-                // Long storage names ("Armazenamento interno") shrink to fit instead of being cut.
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                    this, 10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP
-                )
-                if (chipLocation == null) {
-                    alpha = 0.45f
-                    contentDescription = "$label: ${activity.getString(R.string.folder_no_sd_card)}"
-                    setOnClickListener { Ui.toast(activity, activity.getString(R.string.folder_no_sd_card)) }
-                } else {
+        if (locations.size > 1) {
+            val storageRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = Ui.rounded(Ui.menuOptionSurface(activity), 20, activity)
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+            locations.forEach { chipLocation ->
+                val chip = TextView(activity).apply {
+                    text = chipLocation.label
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(Ui.menuText(activity))
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener {
                         if (location == chipLocation) return@setOnClickListener
                         location = chipLocation
@@ -102,18 +125,17 @@ class FolderCreationMenu(
                         refresh()
                     }
                 }
+                chips.add(chipLocation to chip)
+                storageRow.addView(chip, LinearLayout.LayoutParams(0, dp(34), 1f))
             }
-            chips.add(chipLocation to chip)
-            storageRow.addView(chip, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
-                if (storageRow.childCount > 0) marginStart = dp(8)
+            styleChips()
+            body.addView(storageRow, matchWrap().apply {
+                marginStart = dp(14)
+                marginEnd = dp(14)
+                bottomMargin = dp(6)
             })
         }
-        locations.forEach { addChip(it, it.label) }
-        if (locations.none { it.removable }) addChip(null, activity.getString(R.string.folder_sd_card))
-        styleChips()
-        body.addView(storageRow, matchWrap())
 
-        // Current path with a step back to the parent folder.
         val back = ImageView(activity).apply {
             setImageResource(R.drawable.ic_back)
             setColorFilter(Ui.menuText(activity))
@@ -128,18 +150,18 @@ class FolderCreationMenu(
             setTextColor(Ui.menuText(activity))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.START
-            setPadding(dp(6), 0, 0, 0)
+            setPadding(dp(4), 0, 0, 0)
             tag = "folder_creation_path"
         }
         body.addView(LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(14), dp(2))
+            setPadding(dp(8), 0, dp(14), dp(4))
             addView(back, LinearLayout.LayoutParams(dp(36), dp(36)))
             addView(path, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }, matchWrap())
 
-        // Folders inside the current one.
+        // 3. The folders inside, as plain rows on one soft surface; tapping one goes inside it.
         val adapter = object : BaseAdapter() {
             override fun getCount(): Int = folders.size
             override fun getItem(position: Int): File = folders[position]
@@ -160,10 +182,10 @@ class FolderCreationMenu(
         }
         val list = ListView(activity).apply {
             divider = null
-            dividerHeight = dp(3)
+            dividerHeight = 0
             cacheColorHint = Color.TRANSPARENT
             selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             clipToPadding = false
             this.adapter = adapter
             tag = "folder_creation_list"
@@ -172,59 +194,32 @@ class FolderCreationMenu(
                 refresh()
             }
         }
-        val listBox = FrameLayout(activity)
-        body.addView(listBox.apply {
-            background = Ui.rounded(Ui.menuElevatedSurface(activity), 14, activity, Ui.menuBorder(activity), 1)
+        val listBox = FrameLayout(activity).apply {
+            background = Ui.rounded(Ui.menuOptionSurface(activity), 14, activity)
             clipToOutline = true
             addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(empty, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+        }
+        body.addView(listBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(LIST_HEIGHT_DP)).apply {
             marginStart = dp(14)
             marginEnd = dp(14)
-            bottomMargin = dp(10)
+            bottomMargin = dp(6)
         })
-
-        // Name of the new folder.
-        val input = EditText(activity).apply {
-            setSingleLine(true)
-            hint = activity.getString(R.string.folder_name)
-            textSize = 16f
-            setTextColor(Ui.menuText(activity))
-            setHintTextColor((Ui.menuText(activity) and 0x00FFFFFF) or 0x99000000.toInt())
-            background = Ui.rounded(Ui.menuElevatedSurface(activity), 12, activity, Ui.menuBorder(activity), 1)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            tag = "folder_creation_name"
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            // The keyboard covers the lower half: while the name is typed the window wraps a short
-            // list so Cancelar and Criar stay visible, then goes back to the tall list.
-            setOnFocusChangeListener { _, focused ->
-                (listBox.layoutParams as LinearLayout.LayoutParams).apply {
-                    height = if (focused) dp(132) else 0
-                    weight = if (focused) 0f else 1f
-                    listBox.layoutParams = this
-                }
-                dialog.window?.let { window ->
-                    window.attributes = window.attributes.apply {
-                        height = if (focused) ViewGroup.LayoutParams.WRAP_CONTENT
-                            else (activity.resources.displayMetrics.heightPixels * 0.78f).toInt()
-                    }
-                }
+        // While the name is typed the keyboard takes the lower half: the list gets shorter so
+        // Cancelar and Criar stay in sight.
+        input.setOnFocusChangeListener { _, focused ->
+            listBox.layoutParams = (listBox.layoutParams as LinearLayout.LayoutParams).apply {
+                height = dp(if (focused) LIST_HEIGHT_TYPING_DP else LIST_HEIGHT_DP)
             }
         }
-        body.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            marginStart = dp(14)
-            marginEnd = dp(14)
-            bottomMargin = dp(4)
-        })
+
         lateinit var confirm: () -> Unit
         body.addView(Ui.themedActionPair(
             activity,
             activity.getString(R.string.action_cancel),
             activity.getString(R.string.folder_create),
             onFirst = { dialog.dismiss() },
-            onSecond = {
-                confirm()
-            }
+            onSecond = { confirm() }
         ))
         confirm = {
             // Android keeps media out of the storage root, so a destination for "Mover" needs a parent.
@@ -267,28 +262,28 @@ class FolderCreationMenu(
         dialog = AlertDialog.Builder(activity).setView(body).create()
         dialog.setOnDismissListener { requestVersion++ }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        // Tall window: the folder list takes the room the header does not use.
-        Ui.showCenteredPanel(dialog, fullHeight = true)
+        // As tall as its content, like the other windows of the app.
+        Ui.showCenteredPanel(dialog)
         refresh()
     }
 
     private fun folderRow(): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(50)
-        background = ripple(Ui.menuOptionSurface(activity), 10)
-        setPadding(dp(12), dp(4), dp(12), dp(4))
+        minimumHeight = dp(46)
+        background = ripple(Color.TRANSPARENT, 10)
+        setPadding(dp(12), dp(2), dp(12), dp(2))
         addView(ImageView(activity).apply {
             setImageResource(R.drawable.ic_folder)
             setColorFilter(Ui.menuText(activity))
-            alpha = 0.82f
-        }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            alpha = 0.7f
+        }, LinearLayout.LayoutParams(dp(22), dp(22)))
         addView(TextView(activity).apply {
             textSize = 15f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Ui.menuText(activity))
-            setPadding(dp(12), 0, 0, 0)
+            setPadding(dp(14), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
@@ -406,11 +401,8 @@ class FolderCreationMenu(
         val root = canonicalPath(location.root).trimEnd(File.separatorChar)
         val current = canonicalPath(directory)
         val relative = current.removePrefix(root).trim(File.separatorChar)
-        return if (relative.isBlank()) {
-            activity.getString(R.string.folder_storage_root)
-        } else {
-            relative.replace(File.separator, " › ")
-        }
+        // The path starts at the storage it is on: "Armazenamento interno › DCIM".
+        return if (relative.isBlank()) location.label else location.label + " › " + relative.replace(File.separator, " › ")
     }
 
     private fun displayParent(parent: File): String = parent.name.ifBlank { parent.absolutePath }
@@ -429,7 +421,6 @@ class FolderCreationMenu(
 
     private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
-    private fun pill(color: Int) = ripple(color, 20, Ui.menuBorder(activity))
 
     private fun ripple(color: Int, radius: Int, border: Int? = null) = RippleDrawable(
         ColorStateList.valueOf((Ui.menuText(activity) and 0x00FFFFFF) or 0x22000000),
@@ -437,5 +428,9 @@ class FolderCreationMenu(
         Ui.rounded(Color.WHITE, radius, activity)
     )
 
-    private companion object { val folderWorker = Executors.newSingleThreadExecutor() }
+    private companion object {
+        val folderWorker = Executors.newSingleThreadExecutor()
+        const val LIST_HEIGHT_DP = 240
+        const val LIST_HEIGHT_TYPING_DP = 132
+    }
 }
